@@ -40,7 +40,7 @@ const candidates = z.array(obj(candidate));
 
 export const BODIES = {
   app: {
-    "POST /api/analyze": obj({ paste: opt(TEXT), content: opt(TEXT) }),
+    "POST /api/analyze": obj({ paste: opt(TEXT), content: opt(TEXT), tab_id: opt(ID) }),
   },
   vault: {
     "POST /unlock": obj({ password: opt(PASSWORD) }),
@@ -69,6 +69,7 @@ export const BODIES = {
       app: opt(s(APP)),
       env: opt(s(ENV)),
     }),
+    "POST /:id/verify": anyBody,
     "POST /apps/upsert": obj({
       app: s(APP),
       env: opt(s(ENV)),
@@ -176,7 +177,7 @@ export const BODIES = {
     "POST /autocomplete": obj({ prefix: opt(TEXT), maxTokens: NUM, tab_id: opt(ID) }),
     "POST /ollama/ensure": anyBody,
     "POST /ollama/warm": anyBody,
-    "POST /ask": obj({ query: opt(s(100_000)), limit: NUM }),
+    "POST /ask": obj({ query: opt(s(100_000)), limit: NUM, tab_id: opt(ID) }),
     "POST /rewrite": obj({ text: opt(TEXT), style: opt(s(64)), tab_id: opt(ID) }),
   },
   spellcheck: {

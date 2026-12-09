@@ -57,6 +57,7 @@ const POLICY: Record<string, Policy> = {
   "GET /api/entries": "token+unlocked",
   "GET /api/entries/:id": "token+unlocked",
   "PATCH /api/entries/:id": "token+unlocked",
+  "POST /api/entries/:id/verify": "token+unlocked",
   "DELETE /api/entries/:id": "token+unlocked",
   "POST /api/entries/bulk-delete": "token+unlocked",
   "POST /api/entries/check-duplicate": "token+unlocked",

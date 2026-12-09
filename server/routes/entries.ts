@@ -6,6 +6,7 @@ import { wrapAsync } from "../asyncWrap.js";
 import type { RouteContext } from "./types.js";
 import path from "path";
 import { findUsages, hygienePatch, hygieneSummary } from "../hygiene.js";
+import { throttle } from "./throttle.js";
 import { validateBody } from "../request-body.js";
 import { BODIES } from "./bodies.js";
 import { envType, parseEnv } from "../porting.js";
@@ -162,6 +163,16 @@ export function entriesRoutes(ctx: RouteContext) {
     if (!updated) return res.status(404).json({ error: "Not found" });
     res.json(updated);
   }));
+
+  r.post("/:id/verify", validateBody(BODIES.entries["POST /:id/verify"]), async (req, res) => {
+    const gate = throttle(req, res, { max: 10, scope: "secret-verify" });
+    if (!gate) return; // no recordFailure/recordSuccess: shared master-password oracle state stays untouched
+    const entry = store.getEntry(req.params.id);
+    if (!entry) return res.status(404).json({ error: "Not found" });
+    const { verifySecret } = await import("../verifySecret.js");
+    const verification = await verifySecret(entry.value);
+    res.json(verification);
+  });
 
   r.delete("/:id", (req, res) => {
     const ok = store.deleteEntry(req.params.id);

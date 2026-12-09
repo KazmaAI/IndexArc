@@ -11,8 +11,9 @@ const attempts = new Map<string, { count: number; firstAttempt: number; failures
 const WINDOW_MS = 60_000;
 const MAX_TRACKED_KEYS = 10_000;
 
-function clientKey(req: any): string {
-  return req.ip || req.socket?.remoteAddress || "unknown";
+function clientKey(req: any, scope = ""): string {
+  const ip = req.ip || req.socket?.remoteAddress || "unknown";
+  return scope ? `${scope}:${ip}` : ip;
 }
 
 function getEntry(key: string, now: number) {
@@ -42,9 +43,9 @@ function getEntry(key: string, now: number) {
 export function throttle(
   req: any,
   res: Response,
-  opts: { max: number }
+  opts: { max: number; scope?: string }
 ): { delayMs: number } | null {
-  const entry = getEntry(clientKey(req), Date.now());
+  const entry = getEntry(clientKey(req, opts.scope), Date.now());
   entry.count++;
   if (entry.count > opts.max) {
     res.status(429).json({ error: "Too many attempts. Try again in a minute." });

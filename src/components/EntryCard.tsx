@@ -4,6 +4,7 @@ import { Trash2, Edit3, Copy, Check, Maximize2, FileText, KeyRound, Terminal, Co
 import { VaultEntry, Settings } from "../types";
 import { getTranslation } from "../utils/i18n";
 import { isArabicText } from "../utils";
+import { verifierKindForSecret, verifierProviderDomain } from "../../shared/secretVerify";
 
 interface EntryCardProps {
   entry: VaultEntry;
@@ -29,10 +30,11 @@ export const EntryCard: React.FC<EntryCardProps> = ({
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(settings, key);
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [verification, setVerification] = useState<{ state: "idle" | "testing" | "valid" | "invalid" | "network" | "error"; status?: number }>({ state: "idle" });
 
   const isScratchpad = entry.source_file === "scratchpad";
   const isNote = entry.family === "note";
-  const isSecret = entry.family === "secret";
+  const isSecret = entry.family === "secret" || entry.family === "unknown";
   const isCmd = entry.family === "command";
   const isArName = isArabicText(entry.name);
 
@@ -49,6 +51,24 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     // show a checkmark (this button used to lie in packaged builds).
     setCopied(await copyTextToClipboard(isNote ? noteBody : entry.value, { sensitive: !isNote }));
     setTimeout(() => setCopied(false), 1500);
+  };
+
+  const verifierKind = verifierKindForSecret(entry.value);
+  const verifierDomain = verifierKind ? verifierProviderDomain[verifierKind] : "";
+  const handleVerify = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!verifierKind || verification.state === "testing") return;
+    setVerification({ state: "testing" });
+    try {
+      const response = await fetch(`/api/entries/${encodeURIComponent(entry.id)}/verify`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const data = await response.json().catch(() => ({})) as { valid?: boolean; network_error?: boolean; status?: number; testable?: boolean };
+      if (response.status === 423 || response.status === 401) setVerification({ state: "error" });
+      else if (response.status === 429) setVerification({ state: "error", status: 429 });
+      else if (!response.ok || !data.testable) setVerification({ state: "error" });
+      else if (data.network_error) setVerification({ state: "network" });
+      else if (data.valid) setVerification({ state: "valid" });
+      else setVerification({ state: "invalid", status: data.status });
+    } catch { setVerification({ state: "network" }); }
   };
 
   return (
@@ -159,6 +179,12 @@ export const EntryCard: React.FC<EntryCardProps> = ({
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
           </button>
 
+          {verifierKind && (
+            <button type="button" onClick={handleVerify} disabled={verification.state === "testing"} className="px-1.5 py-1 rounded-lg text-[10px]" title={`Only on click: verify this secret against ${verifierDomain}`}>
+              Test
+            </button>
+          )}
+
           {!isScratchpad && (
             <button
               type="button"
@@ -184,6 +210,16 @@ export const EntryCard: React.FC<EntryCardProps> = ({
           )}
         </div>
       </div>
+
+      {verifierKind && verification.state !== "idle" && (
+        <div className="mt-1 text-[10px]" aria-live="polite" style={{ color: verification.state === "valid" ? "var(--emerald)" : verification.state === "testing" ? "var(--text-muted)" : "var(--danger)" }}>
+          {verification.state === "testing" ? "Testing…" : null}
+          {verification.state === "valid" ? "Valid" : null}
+          {verification.state === "invalid" ? `Invalid${verification.status === 401 ? " (401)" : verification.status ? ` (${verification.status})` : ""}` : null}
+          {verification.state === "network" ? "Network Error" : null}
+          {verification.state === "error" ? `Could not verify${verification.status === 429 ? " (rate limited)" : ""}` : null}
+        </div>
+      )}
 
       {/* Note or Key Value Preview */}
       <div className="mt-2">

@@ -64,7 +64,7 @@ function readRuntime() {
   }
 }
 
-function pipeRequest(pipePath, method, requestPath, body) {
+function pipeRequestRaw(pipePath, method, requestPath, body) {
   const token = readToken();
   const payload = {
     method,
@@ -79,10 +79,7 @@ function pipeRequest(pipePath, method, requestPath, body) {
   return new Promise((resolve, reject) => {
     const socket = net.connect(pipePath);
     let buf = "";
-    const fail = (error) => {
-      socket.destroy();
-      reject(error);
-    };
+    const fail = (error) => { socket.destroy(); reject(error); };
     socket.on("error", fail);
     socket.on("data", (chunk) => {
       buf += chunk.toString("utf8");
@@ -92,13 +89,18 @@ function pipeRequest(pipePath, method, requestPath, body) {
       let msg;
       try { msg = JSON.parse(buf.slice(0, split)); } catch (error) { fail(error); return; }
       const data = (() => { try { return JSON.parse(msg.bodyText || "{}"); } catch { return {}; } })();
-      if (msg.status === 423) throw new CliError("The vault is locked. Unlock IndexArc and try again.", EXIT.locked);
-      if (msg.status === 401) throw new CliError("The CLI token was rejected (revoked, or the master password changed). Create a new one in Settings → CLI access.", EXIT.auth);
-      if (msg.status >= 400) throw new CliError(data.error || `Request failed (${msg.status})`);
-      resolve(data);
+      resolve({ status: msg.status, data });
     });
     socket.write(`${JSON.stringify(payload)}\n`);
   });
+}
+
+async function pipeRequest(pipePath, method, requestPath, body) {
+  const { status, data } = await pipeRequestRaw(pipePath, method, requestPath, body);
+  if (status === 423) throw new CliError("The vault is locked. Unlock IndexArc and try again.", EXIT.locked);
+  if (status === 401) throw new CliError("The CLI token was rejected (revoked, or the master password changed). Create a new one in Settings → CLI access.", EXIT.auth);
+  if (status >= 400) throw new CliError(data.error || `Request failed (${status})`);
+  return data;
 }
 
 function serverUrl(flags) {
@@ -218,6 +220,24 @@ async function main(argv) {
       console.error("Token removed.");
       return EXIT.ok;
     case "status": {
+      // Packaged Electron has no TCP listener: prefer its user-local named pipe.
+      const runtime = readRuntime();
+      if (!args.flags.url && !process.env.INDEXARC_URL && runtime?.pipe) {
+        const pipePath = runtime.pipe;
+        let result;
+        try { result = await pipeRequestRaw(pipePath, "GET", "/api/cli/secret"); }
+        catch { throw new CliError(`Cannot reach IndexArc at ${pipePath}.`); }
+        if (result.status === 423) throw new CliError(`Connected to ${pipePath}, but the vault is locked.`, EXIT.locked);
+        if (result.status === 401) throw new CliError(`Connected to ${pipePath}, but the token was rejected.`, EXIT.auth);
+        if (result.status === 400 && /name or id required/i.test(String(result.data?.error || ""))) {
+          console.log(`Connected to ${pipePath}; token OK; vault unlocked.`);
+          return EXIT.ok;
+        }
+        if (result.status >= 400) throw new CliError(result.data?.error || `Request failed (${result.status})`);
+        console.log(`Connected to ${pipePath}; token OK; vault unlocked.`);
+        return EXIT.ok;
+      }
+
       const url = serverUrl(args.flags);
       // An empty read: 400 means connected and authorised.
       const res = await fetch(url + "/api/cli/secret", { headers: { Authorization: `Bearer ${readToken()}` } }).catch(() => null);
