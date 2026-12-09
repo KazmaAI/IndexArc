@@ -229,18 +229,23 @@ export interface SpellRect {
  * A cloned HTML overlay reflows differently under RTL/BIDI (especially when
  * misspell <span>s get unicode-bidi:isolate), which left red squiggles floating
  * on the empty side of dual-language notes. Positioning from real glyph boxes
- * always tracks the painted text.
+ * always tracks the painted text. `origin` selects the overlay container;
+ * returned coordinates are relative to that container.
  */
 export function collectMisspellRects(
   editor: HTMLElement,
-  misspelled: Set<string>
+  misspelled: Set<string>,
+  origin: HTMLElement = editor
 ): SpellRect[] {
   if (!misspelled.size) return [];
   const editorBox = editor.getBoundingClientRect();
+  const originBox = origin.getBoundingClientRect();
+  const misspelledLower = new Set(Array.from(misspelled, (word) => sanitizeToken(word).trim().toLowerCase()));
   const out: SpellRect[] = [];
   let keySeq = 0;
 
   const pushRangeRects = (range: Range) => {
+    if (!range.toString().trim()) return;
     let list: DOMRectList | DOMRect[];
     try {
       list = range.getClientRects();
@@ -254,8 +259,8 @@ export function collectMisspellRects(
       if (r.bottom < editorBox.top - 2 || r.top > editorBox.bottom + 2) continue;
       out.push({
         key: `u${keySeq++}`,
-        top: r.top - editorBox.top,
-        left: r.left - editorBox.left,
+        top: r.top - originBox.top,
+        left: r.left - originBox.left,
         width: r.width,
         height: Math.max(2, r.height),
       });
@@ -289,7 +294,7 @@ export function collectMisspellRects(
       const clean = sanitizeToken(seg.raw);
       if (!clean || clean.length <= 1) continue;
       if (!(isArabicToken(clean) || isLatinToken(clean))) continue;
-      if (!misspelled.has(clean)) continue;
+      if (!misspelled.has(clean) && !misspelledLower.has(clean.toLowerCase())) continue;
       try {
         const range = document.createRange();
         range.setStart(node, seg.start);

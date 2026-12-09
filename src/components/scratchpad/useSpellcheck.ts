@@ -7,6 +7,7 @@ import type { ScratchTab, Settings } from "../../types";
 import type { Editor } from "@tiptap/react";
 import { getTranslation } from "../../utils/i18n";
 import { fill } from "../home/DashboardCards";
+import { getPrefixBeforeCaret } from "./usePredictions";
 
 export interface UseSpellcheckArgs {
   active: ScratchTab;
@@ -134,7 +135,9 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
     // throttle to one frame
     if ((recomputeSpellRects as any)._raf) cancelAnimationFrame((recomputeSpellRects as any)._raf);
     (recomputeSpellRects as any)._raf = requestAnimationFrame(() => {
-      const next = collectMisspellRects(editor, bad);
+      const contentRoot = editor.parentElement;
+      const origin = contentRoot?.parentElement ?? contentRoot ?? editor;
+      const next = collectMisspellRects(editor, bad, origin);
       setSpellRects(next);
     });
   }, []);
@@ -241,7 +244,7 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
       // effect treat the editor's own output as an EXTERNAL write — the
       // setContent() re-parse then injects a hard break into each empty
       // paragraph (blank lines multiply) and throws the caret to the end.
-      triggerAutocomplete(tiptap.getText());
+  triggerAutocomplete(getPrefixBeforeCaret(tiptap));
     } catch {}
   };
 
