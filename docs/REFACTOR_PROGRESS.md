@@ -75,6 +75,11 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 - [x] **0.3 Test-env isolation.** Sanitize ambient `GOOGLE_GEMINI_BASE_URL` in Vitest setup so egress tests pass without manual override.
 - [x] **0.4 Baseline artifacts.** Tracked files 436 (114 test files); route policy 89 routes; coverage (server) 72.71/60.95/77.03/75.67; `npm audit` prod 4L/6M/5H/0C, full 4L/17M/7H/1C; largest JS asset 2,756,929 bytes.
 
+## Audit remediation — Phase 1 — CI and release trust
+
+- [x] **1.1 Native build in CI.** Build `vault-core` before test/build in every CI job; `cargo test --locked` job; `--locked` in `build-native.mjs`; `rust-toolchain.toml` pin; desktop scripts build native first.
+- [x] **1.2 Pinning and guardrails.** Dependabot for cargo/docker; pin SBOM tool + Docker images by digest; workflow `timeout-minutes` + PR concurrency.
+
 ## Decisions
 
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.

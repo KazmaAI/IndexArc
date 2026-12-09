@@ -25,7 +25,7 @@ const artifact = path.join(targetDir, "release", artifactName);
 const dest = path.join(root, "native", "vault-core.node");
 
 try {
-  execFileSync("cargo", ["build", "--release", "--manifest-path", manifest], {
+  execFileSync("cargo", ["build", "--release", "--locked", "--manifest-path", manifest], {
     cwd: root,
     stdio: "inherit",
   });

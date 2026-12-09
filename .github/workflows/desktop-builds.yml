@@ -13,10 +13,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-cross-platform:
     name: Build Desktop app (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     # actions: read lets the SignPath connector download this run's artifacts.
     permissions:
       contents: read
@@ -194,7 +199,7 @@ jobs:
       # once (on the Windows leg) since the npm tree is platform-independent.
       - name: Generate SBOM (CycloneDX)
         if: matrix.os == 'windows-latest'
-        run: npx --yes @cyclonedx/cyclonedx-npm --omit dev --output-file sbom.cdx.json
+        run: npx --no-install cyclonedx-npm --omit dev --output-file sbom.cdx.json
 
       - name: Upload SBOM
         if: matrix.os == 'windows-latest'

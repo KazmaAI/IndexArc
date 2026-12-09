@@ -18,17 +18,17 @@
     "lint": "tsc --noEmit && tsc -p tsconfig.electron.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test",
+    "test:e2e": "npm run build && playwright test",
     "bench": "vitest run --config vitest.bench.config.ts",
     "build:cli": "node scripts/build-cli-sea.mjs",
     "build:native": "node scripts/build-native.mjs",
     "test:watch": "vitest",
     "check:dist": "node scripts/check-dist.cjs",
-    "desktop": "npm run build && npm run check:dist && electron electron-main.cjs",
-    "desktop:pack": "npm run build && npm run check:dist && npm run build:cli && electron-builder --dir --win",
-    "desktop:win": "npm run build && npm run check:dist && npm run build:cli && electron-builder --win portable nsis --x64 --publish never",
-    "desktop:mac": "npm run build && npm run check:dist && npm run build:cli && electron-builder --mac dmg zip --x64 --arm64 --publish never",
-    "desktop:linux": "npm run build && npm run check:dist && npm run build:cli && electron-builder --linux AppImage tar.gz --x64 --publish never",
+    "desktop": "npm run build:native && npm run build && npm run check:dist && electron electron-main.cjs",
+    "desktop:pack": "npm run build:native && npm run build && npm run check:dist && npm run build:cli && electron-builder --dir --win",
+    "desktop:win": "npm run build:native && npm run build && npm run check:dist && npm run build:cli && electron-builder --win portable nsis --x64 --publish never",
+    "desktop:mac": "npm run build:native && npm run build && npm run check:dist && npm run build:cli && electron-builder --mac dmg zip --x64 --arm64 --publish never",
+    "desktop:linux": "npm run build:native && npm run build && npm run check:dist && npm run build:cli && electron-builder --linux AppImage tar.gz --x64 --publish never",
     "desktop:dist": "npm run desktop:win"
   },
   "dependencies": {
@@ -57,6 +57,7 @@
     "pdfjs-dist": "^5.4.296"
   },
   "devDependencies": {
+    "@cyclonedx/cyclonedx-npm": "^7.0.1",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@google/genai": "^2.4.0",
