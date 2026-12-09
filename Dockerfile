@@ -49,5 +49,5 @@ VOLUME /app/data
 # Run node directly — npm as PID 1 does not forward SIGTERM, so `docker stop`
 # never gracefully shut the server down (and skipped its exit-time flushes).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD wget -qO- http://127.0.0.1:3000/api/ping >/dev/null || exit 1
+  CMD node -e "const s=require('net').connect(3000,'127.0.0.1',()=>{s.end();process.exit(0);});s.on('error',()=>process.exit(1));"
 CMD ["node", "dist/server.cjs"]

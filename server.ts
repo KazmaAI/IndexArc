@@ -10,6 +10,7 @@ import { FolderWatcherManager } from "./server/services/folderWatcher.js";
 import { getLastActivity } from "./server/auth.js";
 import { sendSSE } from "./server/routes/sse.js";
 import { createApp } from "./server/app.js";
+import { isHosted, loadSettingsKeyFile, parseHostedConfig, validateHostedStartup } from "./server/hosted.js";
 import { closeAllRecordDbs } from "./server/db/recordDb.js";
 import { writeRuntimeFile, writeRuntimePipe, removeRuntimeFile } from "./server/cli.js";
 import { recordCrash } from "./server/diagnostics.js";
@@ -19,8 +20,28 @@ import { setSseBridge } from "./server/routes/sse.js";
 import { vaultCoreReady } from "./server/vaultNative.js";
 import os from "os";
 
-const paths = ensurePortableLayout();
-const store = new VaultStore(paths);
+function startupConfigFailure(error: unknown): never {
+  const message = error instanceof Error ? error.message : "Invalid startup configuration";
+  console.error(`IndexArc startup failed: ${message}`);
+  process.exit(1);
+}
+
+let paths: ReturnType<typeof ensurePortableLayout>;
+let store: VaultStore;
+try {
+  loadSettingsKeyFile();
+  if (isHosted()) parseHostedConfig(process.env);
+  paths = ensurePortableLayout();
+  store = new VaultStore(paths);
+} catch (error) {
+  startupConfigFailure(error);
+}
+
+// Fail closed before mounting any vault or protected routes.
+if (isHosted()) {
+  try { validateHostedStartup(store); }
+  catch (error) { startupConfigFailure(error); }
+}
 const audit = new AuditLog(paths);
 audit.log("server.start", `root=${paths.root}`);
 // Egress gate for the shared LanguageTool engine: public API is opt-in.

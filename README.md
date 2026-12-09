@@ -120,6 +120,23 @@ npm run desktop:win
 
 ---
 
+## Self-Hosting with Cloudflare Tunnel
+
+Single-owner remote mode (`HOSTED=1`); no multi-tenant accounts. The trusted host runs IndexArc, Cloudflare Tunnel, and your existing **encrypted** vault.
+
+1. **Cloudflare:** create a Tunnel, add a Public Hostname whose service is `http://indexarc:3000`, and protect it with a Cloudflare Access application allowing only `OWNER_EMAIL`. Copy the tunnel token, team domain, application AUD tag, public `https://` hostname, and owner email.
+2. **Configure:** `cp .env.example .env`. Set `CF_TUNNEL_TOKEN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `OWNER_EMAIL`, `INDEXARC_ALLOWED_HOSTS`, `INDEXARC_PUBLIC_ORIGIN`, `INDEXARC_API_TOKEN`, and `INDEXARC_SETTINGS_KEY`.
+   ```bash
+   openssl rand -hex 32       # INDEXARC_API_TOKEN
+   openssl rand -base64 32    # INDEXARC_SETTINGS_KEY
+   ```
+   `INDEXARC_ALLOWED_HOSTS` is the public hostname; `INDEXARC_PUBLIC_ORIGIN` is `https://<public-hostname>` with no trailing slash. Keep `INDEXARC_ALLOW_BOOTSTRAP=0`. `INDEXARC_SETTINGS_KEY_FILE` can point to a mounted base64 32-byte Docker secret instead of `INDEXARC_SETTINGS_KEY`.
+3. **Vault:** restore or mount the existing encrypted `/app/data`. Unencrypted or incomplete configuration makes startup fail closed. `INDEXARC_EMERGENCY_DIR`, if set, must remain inside `/app/data`. Optional `TRUSTED_PROXY_IPS` is a comma-separated allowlist, never `*`.
+4. **Run:** `docker compose up -d --build`. The `indexarc-data` and `indexarc-workspace` volumes persist; **no host ports** are published. `cloudflared` reaches `indexarc:3000` on the private bridge. Folder scanning is limited to real directories inside `/workspace`, `/api/fs/list` is disabled, and removing vault encryption is blocked.
+5. **Browser:** open `INDEXARC_PUBLIC_ORIGIN`. Pass Cloudflare Access, then enter `INDEXARC_API_TOKEN` when IndexArc prompts. The token stays in browser memory, not `localStorage`; never put it in URLs. Reload clears it; `clearApiToken()` clears it explicitly.
+
+**Security model:** Cloudflare Access *and* `X-IndexArc-Token` are both required. Origin and `Sec-Fetch-Site` checks remain enabled. The host runs server-side decryption and is part of your trusted computing base. Self-hosted only; no hosted multi-tenancy, plaintext vault, arbitrary provider URLs, or server-wide filesystem browsing.
+
 ## AI Engine Configuration
 
 IndexArc supports **3 AI Operating Modes**:

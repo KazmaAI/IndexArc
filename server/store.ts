@@ -3038,18 +3038,31 @@ export class VaultStore {
   // ==========================================================================
 
   private emergencyDirs(): string[] {
-    // Tests redirect the machine-level fan-out via INDEXARC_EMERGENCY_DIR —
-    // without this, test-created snapshots land in the REAL %APPDATA% and
-    // their pruning evicts the user's genuine snapshot history (this exact
-    // accident destroyed pre-existing snapshots once; never again).
-    if (process.env.INDEXARC_EMERGENCY_DIR) {
-      return [path.join(this.paths.backupsDir, "emergency"), process.env.INDEXARC_EMERGENCY_DIR];
+    const backupEmergency = path.join(this.paths.backupsDir, "emergency");
+    const explicit = process.env.INDEXARC_EMERGENCY_DIR?.trim();
+    const dirs = [backupEmergency];
+    if (explicit) dirs.push(path.resolve(explicit));
+
+    if (process.env.HOSTED === "1") {
+      // Remote containers keep every snapshot inside their persistent vault
+      // volume; never fall back to shared-host or home-directory copies.
+      const root = path.resolve(this.paths.root);
+      const insideRoot = (candidate: string): boolean => {
+        const rel = path.relative(root, candidate);
+        return rel === "" || (!!rel && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+      };
+      if (explicit) {
+        const explicitDir = path.resolve(explicit);
+        const rel = path.relative(root, explicitDir);
+        if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw new Error("INDEXARC_EMERGENCY_DIR must stay inside INDEXARC_ROOT");
+      }
+      if (!dirs.every((dir) => insideRoot(path.resolve(dir)))) throw new Error("Emergency snapshots must stay inside INDEXARC_ROOT");
+    } else if (!explicit) {
+      // Tests redirect the machine-level fan-out via INDEXARC_EMERGENCY_DIR.
+      dirs.push(path.join(process.env.APPDATA || os.homedir(), "IndexArc", "emergency"));
+      dirs.push(path.join(os.homedir(), ".IndexArc", "emergency"));
     }
-    const dirs = [
-      path.join(this.paths.backupsDir, "emergency"),
-      path.join(process.env.APPDATA || os.homedir(), "IndexArc", "emergency"),
-      path.join(os.homedir(), ".IndexArc", "emergency"),
-    ];
+
     const uniq: string[] = [];
     for (const d of dirs) {
       const r = path.resolve(d);

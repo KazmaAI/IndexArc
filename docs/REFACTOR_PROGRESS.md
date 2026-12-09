@@ -59,6 +59,13 @@ Baseline Vitest: `npx vitest run` exit 0. 67 files, 461 tests passed (9.42s).
 - [x] **7.2 Suites.** `npx vitest run`: 88 files, 502 tests. `npx playwright test`: 6 passed. No `.skip(` or `.only(`.
 - [x] **7.3 Report.** `docs/RELEASE_VERIFICATION_REPORT.md` records the commands above and the slices that are still open.
 
+## Milestone 4 — hardened single-owner remote mode
+
+- [x] **Fail-closed `HOSTED=1`.** Validate required Cloudflare/app configuration, reject `INDEXARC_ALLOW_BOOTSTRAP=1`, require encrypted vault, load `INDEXARC_SETTINGS_KEY_FILE`, and constrain `INDEXARC_EMERGENCY_DIR` inside `INDEXARC_ROOT` (`/app/data` in Compose). Test: `npx vitest run server/hosted.test.ts server/hostedApp.test.ts server/cloudflareAccess.test.ts server/hostedRoutes.test.ts`.
+- [x] **Cloudflare Access + request hardening.** RS256 JWKS verification, owner/aud/issuer/time checks, rotation refetch, normalized Host allowlist, Origin + `Sec-Fetch-Site`, app token, security headers, safe trusted proxy, remote browser token prompt.
+- [x] **Remote route + SSRF restrictions.** Disable `/api/fs/list`, constrain scans + watches to real paths inside `INDEXARC_SCAN_ROOT`, block `remove-password`, lock local AI endpoints to loopback/configured values.
+- [x] **Reproducible Cloudflare Tunnel package.** `docker-compose.yml`, `.env.example`, README self-hosting; persistent private volumes; no published host ports.
+
 ## Decisions
 
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.

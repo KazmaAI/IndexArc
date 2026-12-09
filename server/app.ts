@@ -20,6 +20,7 @@ import { sendSSE } from "./routes/sse.js";
 import type { RouteContext } from "./routes/types.js";
 import { validateBody } from "./request-body.js";
 import { BODIES } from "./routes/bodies.js";
+import { isHosted, validateHostedStartup } from "./hosted.js";
 
 // Paths that ADDITIONALLY require the vault to be unlocked (see the gating
 // matrix below). Exported so the route lock-matrix test can assert against
@@ -61,7 +62,13 @@ export interface CreateAppDeps {
  * tests mount this directly on an ephemeral port.
  */
 export function createApp({ paths, store, audit, watchers }: CreateAppDeps): { app: express.Express; ctx: RouteContext } {
+  if (isHosted()) validateHostedStartup(store);
   const app = express();
+
+  if (isHosted()) {
+    const trustedProxyIps = String(process.env.TRUSTED_PROXY_IPS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
+    if (trustedProxyIps.length && !trustedProxyIps.includes("*")) app.set("trust proxy", trustedProxyIps);
+  }
 
   // --- Security Headers ---
   // CSP header mirrors the <meta http-equiv="Content-Security-Policy"> in
@@ -93,6 +100,11 @@ export function createApp({ paths, store, audit, watchers }: CreateAppDeps): { a
     res.setHeader("X-XSS-Protection", "1; mode=block");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (isHosted()) {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+      res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+      res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    }
     next();
   });
 
@@ -127,6 +139,12 @@ export function createApp({ paths, store, audit, watchers }: CreateAppDeps): { a
   });
 
   // --- Vault routes (lock/unlock/setup — no auth required) ---
+  if (isHosted()) {
+    app.use("/api/vault", (_req, res, next) => {
+      if (!store.isEncryptionEnabled()) return res.status(423).json({ error: "Vault encryption is required in HOSTED=1", encrypted_required: true });
+      next();
+    });
+  }
   app.use("/api/vault", vaultRoutes(ctx));
 
   // --- Protected routes (require unlocked vault) ---

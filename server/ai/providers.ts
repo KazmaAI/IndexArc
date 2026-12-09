@@ -1,9 +1,11 @@
 import { Type } from "@google/genai";
 import type { AnalyzeCandidate, AppSettings } from "../types.js";
-import { heuristicAnalyze } from "./heuristics.js";
+import { heuristicAnalyze, isEnvLine } from "./heuristics.js";
 import { addLog } from "../logs.js";
 import { randomUUID } from "crypto";
 import { ADAPTERS, getAdapter, type ActiveProvider, type GenerateRequest } from "./adapters/index.js";
+import { OLLAMA_DEFAULT_BASE } from "./adapters/net.js";
+import { endpointLoopbackOrConfigured, isHosted } from "../hosted.js";
 
 // Provider wire code lives in ./adapters (one file per provider). This module
 // owns provider resolution, the egress gate, and the AI features built on top.
@@ -24,8 +26,17 @@ export function isLocalProvider(settings: AppSettings, provider: string): boolea
 }
 
 let consentWarnedAt = 0;
+function hostedProviderEndpointAllowed(settings: AppSettings, provider: string): boolean {
+  if (!isHosted()) return true;
+  if (provider === "local") return endpointLoopbackOrConfigured(settings.ollama_base_url || OLLAMA_DEFAULT_BASE, "ollama");
+  if (provider === "local_openai") return endpointLoopbackOrConfigured(settings.local_openai_base_url, "local_openai");
+  return true;
+}
+
 export function cloudEgressAllowed(settings: AppSettings, provider: string, purpose: string): boolean {
-  if (provider === "heuristic" || isLocalProvider(settings, provider)) return true;
+  if (provider === "heuristic") return true;
+  if (!hostedProviderEndpointAllowed(settings, provider)) return false;
+  if (isLocalProvider(settings, provider)) return true;
   if (settings.ai_cloud_consent) return true;
   if (Date.now() - consentWarnedAt > 30_000) {
     consentWarnedAt = Date.now();
