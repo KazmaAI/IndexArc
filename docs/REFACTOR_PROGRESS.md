@@ -66,6 +66,15 @@ Baseline Vitest: `npx vitest run` exit 0. 67 files, 461 tests passed (9.42s).
 - [x] **Remote route + SSRF restrictions.** Disable `/api/fs/list`, constrain scans + watches to real paths inside `INDEXARC_SCAN_ROOT`, block `remove-password`, lock local AI endpoints to loopback/configured values.
 - [x] **Reproducible Cloudflare Tunnel package.** `docker-compose.yml`, `.env.example`, README self-hosting; persistent private volumes; no published host ports.
 
+## Audit remediation — Phase 0 — freeze and baseline
+
+Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
+
+- [x] **0.1 Dirty-tree slice commits.** Commit Milestone 1–3 tracked + untracked changes in coherent slices; no tracked file may import an untracked file.
+- [-] **0.2 Clean-tree proof.** Fresh worktree/clone at new HEAD builds (`build:native`, `build`, `check:dist`) without a pre-existing `native/vault-core.node`.
+- [x] **0.3 Test-env isolation.** Sanitize ambient `GOOGLE_GEMINI_BASE_URL` in Vitest setup so egress tests pass without manual override.
+- [ ] **0.4 Baseline artifacts.** Record audit/coverage/bundle/route baselines for Phase 11 comparison.
+
 ## Decisions
 
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.
