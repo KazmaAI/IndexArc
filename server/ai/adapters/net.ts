@@ -1,4 +1,5 @@
 import { addLog } from "../../logs.js";
+import { redactText } from "../../diagnostics.js";
 import { isHttpUrl } from "../../validate.js";
 
 export const OLLAMA_DEFAULT_BASE = "http://127.0.0.1:11434";
@@ -80,7 +81,7 @@ export async function fetchOpenAiCompatible(
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      addLog("AI_COMPATIBLE", `HTTP ${res.status}: ${errText.slice(0, 200)}`);
+      addLog("AI_COMPATIBLE", `HTTP ${res.status}: ${redactText(errText).slice(0, 200)}`);
       return null;
     }
 
@@ -90,7 +91,7 @@ export async function fetchOpenAiCompatible(
     };
 
     if (data.error) {
-      addLog("AI_COMPATIBLE", `API Error: ${JSON.stringify(data.error)}`);
+      addLog("AI_COMPATIBLE", `API Error: ${redactText(JSON.stringify(data.error)).slice(0, 200)}`);
       return null;
     }
 

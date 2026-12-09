@@ -10,10 +10,32 @@ import {
   autoComplete,
 } from "../ai/providers.js";
 import { askVault } from "../services/ask.js";
+import { htmlToPlainText } from "../htmlText.js";
 import { wrapAsync } from "../asyncWrap.js";
 import type { RouteContext } from "./types.js";
 import { validateBody } from "../request-body.js";
 import { BODIES } from "./bodies.js";
+
+export function protectedAiGuard(store: RouteContext["store"], tabId: unknown, text?: unknown): boolean {
+  if (store.isLocked()) return true; // fail-closed while locked
+  const tabs: any[] = (store as any).peekScratchpadTabs?.() || [];
+  const protectedTabs = tabs.filter((t: any) => t.protected);
+  if (typeof tabId === "string" && tabId) {
+    if (protectedTabs.some((t: any) => t.id === tabId)) return true;
+  }
+  const needle = typeof text === "string" ? normalize(text) : "";
+  if (needle.length < 12) return false; // too short to attribute to a note
+  return protectedTabs.some((t: any) => {
+    const protectedContent = normalize(String(t.content ?? ""));
+    if (!protectedContent) return false;
+    return (
+      (needle.length >= 12 && protectedContent.includes(needle)) ||
+      (protectedContent.length >= 12 && needle.includes(protectedContent))
+    );
+  });
+}
+
+const normalize = (s: string) => htmlToPlainText(s).replace(/\s+/g, " ").trim().toLowerCase();
 
 export function aiRoutes(ctx: RouteContext) {
   const r = Router();
@@ -84,24 +106,11 @@ export function aiRoutes(ctx: RouteContext) {
   // writes as a side effect, inappropriate for an authz check.
   // The tab_id is client-supplied: omitting it must not skip the check. Text
   // that appears in any protected note is refused whatever tab it claims.
-  const normalize = (s: string) =>
-    s.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
-  const protectedAiGuard = (tabId: unknown, text?: unknown): boolean => {
-    if (store.isLocked()) return true; // fail-closed while locked
-    const tabs: any[] = (store as any).peekScratchpadTabs?.() || [];
-    if (typeof tabId === "string" && tabId) {
-      const tab = tabs.find((t: any) => t.id === tabId);
-      if (tab && tab.protected) return true;
-    }
-    const needle = typeof text === "string" ? normalize(text) : "";
-    if (needle.length < 12) return false; // too short to attribute to a note
-    return tabs.some((t: any) => t.protected && normalize(String(t.content ?? "")).includes(needle));
-  };
 
   r.post("/proofread", validateBody(BODIES.ai["POST /proofread"]), async (req, res) => {
     const text = String(req.body?.text ?? "").trim();
     if (!text) return res.status(400).json({ error: "Text is required" });
-    if (protectedAiGuard(req.body?.tab_id, text)) {
+    if (protectedAiGuard(store, req.body?.tab_id, text)) {
       return res.status(423).json({ error: "This note is protected from AI processing" });
     }
     try {
@@ -164,20 +173,20 @@ export function aiRoutes(ctx: RouteContext) {
     if (!prefix) {
       return res.json({ completion: "", done: true });
     }
-    if (protectedAiGuard(req.body?.tab_id, prefix)) {
+    if (protectedAiGuard(store, req.body?.tab_id, prefix)) {
       return res.json({ completion: "", done: true });
     }
     try {
       const settings = store.getSettings();
       const completion = await autoComplete(settings, prefix, maxTokens);
-      if (completion) {
+      if (completion && completion.trim() && completion.trim() !== prefix.trim()) {
         res.json({ completion, done: false });
       } else {
-        res.json({ completion: prefix, done: true });
+        res.json({ completion: "", done: true });
       }
     } catch (e: any) {
       addLog("AUTOCOMPLETE", `Failed: ${e.message}`);
-      res.json({ completion: prefix, done: true });
+      res.json({ completion: "", done: true });
     }
   });
 
@@ -268,6 +277,9 @@ export function aiRoutes(ctx: RouteContext) {
   r.post("/ask", validateBody(BODIES.ai["POST /ask"]), async (req, res) => {
     const query = String(req.body?.query ?? "").trim();
     if (!query) return res.status(400).json({ error: "Query is required" });
+    if (protectedAiGuard(store, req.body?.tab_id, query)) {
+      return res.status(423).json({ error: "This note is protected from AI processing" });
+    }
     try {
       const result = await askVault(
         store,
@@ -282,7 +294,7 @@ export function aiRoutes(ctx: RouteContext) {
   });
 
   r.post("/rewrite", validateBody(BODIES.ai["POST /rewrite"]), async (req, res) => {
-    if (protectedAiGuard(req.body?.tab_id, String(req.body?.text ?? ""))) {
+    if (protectedAiGuard(store, req.body?.tab_id, String(req.body?.text ?? ""))) {
       return res.status(423).json({ error: "This note is protected from AI processing" });
     }
     const text = String(req.body?.text ?? "").trim();

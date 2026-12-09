@@ -1,5 +1,6 @@
 import type { AppSettings } from "../../types.js";
 import { addLog } from "../../logs.js";
+import { redactText } from "../../diagnostics.js";
 import type { ProviderAdapter } from "./types.js";
 
 async function anthropicGenerate(settings: AppSettings, prompt: string, system: string): Promise<string | null> {
@@ -23,7 +24,7 @@ async function anthropicGenerate(settings: AppSettings, prompt: string, system: 
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      addLog("ANTHROPIC", `HTTP ${res.status}: ${errText.slice(0, 200)}`);
+      addLog("ANTHROPIC", `HTTP ${res.status}: ${redactText(errText).slice(0, 200)}`);
       return null;
     }
 
@@ -33,7 +34,7 @@ async function anthropicGenerate(settings: AppSettings, prompt: string, system: 
     };
 
     if (data.error) {
-      addLog("ANTHROPIC", `API Error: ${JSON.stringify(data.error)}`);
+      addLog("ANTHROPIC", `API Error: ${redactText(JSON.stringify(data.error)).slice(0, 200)}`);
       return null;
     }
 

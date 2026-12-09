@@ -1,3 +1,5 @@
+import { redactText } from "./diagnostics.js";
+
 export interface SystemLog {
   time: string;
   type: string;
@@ -9,14 +11,14 @@ const MAX = 2000;
 
 export function addLog(type: string, message: string) {
   const now = new Date();
+  const safeMessage = redactText(String(message ?? ""));
   systemLogs.push({
     time: `${now.toLocaleDateString()} ${now.toLocaleTimeString()}`,
     type,
-    message,
+    message: safeMessage,
   });
   if (systemLogs.length > MAX) systemLogs.shift();
-  // Never log raw secrets — callers must redact
-  console.log(`[${type}] ${message}`);
+  console.log(`[${type}] ${safeMessage}`);
 }
 
 export function getLogs(): SystemLog[] {

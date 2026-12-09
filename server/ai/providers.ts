@@ -327,6 +327,13 @@ const ANALYZE_SCHEMA = {
   required: ["candidates"],
 };
 
+function pasteContainsRawSecrets(paste: string, heuristic: AnalyzeCandidate[]): boolean {
+  if (heuristic.some((c) => c.family === "secret" || c.family === "unknown")) return true;
+  return paste
+    .split(/[\n\r\u2028\u2029]/)
+    .some((line) => isEnvLine(line.trim()));
+}
+
 export async function analyzePaste(
   paste: string,
   settings: AppSettings
@@ -337,6 +344,15 @@ export async function analyzePaste(
 
   if (active === "heuristic") {
     addLog("ANALYZE", `Heuristics only → ${heuristic.length} candidate(s)`);
+    return { candidates: heuristic, provider_used: "heuristic" };
+  }
+
+  const cloudProvider = !isLocalProvider(settings, active);
+  if (cloudProvider && pasteContainsRawSecrets(paste, heuristic)) {
+    // Secret-bearing pastes are classified and preserved locally. Sending raw
+    // `.env` files or secrets to a cloud model just to split them would leak
+    // material that the cloud result never needs.
+    addLog("ANALYZE", `Secret-bearing paste → ${heuristic.length} local candidate(s); cloud skipped`);
     return { candidates: heuristic, provider_used: "heuristic" };
   }
 

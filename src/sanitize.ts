@@ -28,7 +28,7 @@ export function sanitizeNoteHtml(html: string): string {
 // the allowlist — event handlers, scripts, foreign elements, javascript:
 // URLs — is stripped BEFORE the HTML is stored or parsed. Defense in depth
 // on top of render-time sanitization: storage itself stays clean.
-const STORAGE_ALLOWED_ATTR = ["style", "href", "title"];
+const STORAGE_ALLOWED_ATTR = ["style", "href", "title", "dir"];
 
 export function sanitizeNoteHtmlForStorage(html: string): string {
   return DOMPurify.sanitize(html ?? "", {

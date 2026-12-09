@@ -175,6 +175,10 @@ export function createApp({ paths, store, audit, watchers }: CreateAppDeps): { a
       // Analyze tabs); `paste` is accepted as a legacy alias.
       const paste = String(req.body?.paste ?? req.body?.content ?? "");
       if (!paste.trim()) return res.status(400).json({ error: "paste is required" });
+      const { protectedAiGuard } = await import("./routes/ai.js");
+      if (protectedAiGuard(ctx.store, req.body?.tab_id, paste)) {
+        return res.status(423).json({ error: "This note is protected from AI processing" });
+      }
       const { runAnalyze } = await import("./services/vault.js");
       const result = await runAnalyze(ctx.store, settings, paste);
       sendSSE("entries-changed", { action: "analyze" });

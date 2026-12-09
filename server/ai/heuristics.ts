@@ -34,7 +34,7 @@ function matchEnvLine(line: string): [string, string, string] | null {
   return [line, head[1], value || rest];
 }
 
-function isEnvLine(line: string): boolean {
+export function isEnvLine(line: string): boolean {
   return matchEnvLine(line) !== null;
 }
 /** KEY "value" or KEY 'value' without equals */

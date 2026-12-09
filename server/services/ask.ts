@@ -4,6 +4,7 @@ import { expandQueryTerms } from "../ai/heuristics.js";
 import { cosineSimilarity, embedText, embedModelId, resolveActiveProvider, generateText, isLocalProvider } from "../ai/providers.js";
 import { getAdapter } from "../ai/adapters/index.js";
 import { addLog } from "../logs.js";
+import { htmlToPlainText } from "../htmlText.js";
 
 function maskValue(v: string): string {
   if (v.length <= 8) return "••••••••";
@@ -209,18 +210,20 @@ export async function askVault(
     }
   );
 
-  // --- Scratchpad tabs (open + archived) ---
+  // --- Scratchpad tabs (active, unprotected) ---
   // Each tab is treated as a synthetic vault entry so the same scoring/semantic
-  // pipeline applies. Archived tabs are still searchable; the reason notes it.
+  // pipeline applies.
   try {
-    const tabs = store.getScratchpad() as Array<{
+    const readTabs = store.peekScratchpadTabs?.() ?? store.getScratchpad();
+    const tabs = (readTabs as Array<{
       id?: string;
       title?: string;
       content?: string;
       archived?: boolean;
-    }>;
+      protected?: boolean;
+    }>).filter((tab) => tab.protected !== true);
     for (const tab of tabs) {
-      const content = tab.content || "";
+      const content = htmlToPlainText(tab.content || "");
       if (!content.trim()) continue;
       const now = new Date().toISOString();
       const synth: VaultEntry = {

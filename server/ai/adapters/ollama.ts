@@ -1,5 +1,6 @@
 import type { AppSettings } from "../../types.js";
 import { addLog } from "../../logs.js";
+import { redactText } from "../../diagnostics.js";
 import { isLoopback, ollamaBase, OLLAMA_DEFAULT_BASE } from "./net.js";
 import type { GenerateRequest, ProviderAdapter } from "./types.js";
 
@@ -80,7 +81,7 @@ async function ollamaGenerateJson(settings: AppSettings, prompt: string, system:
       });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
-        addLog("OLLAMA", `generate HTTP ${res.status}: ${body.slice(0, 200)}`);
+        addLog("OLLAMA", `generate HTTP ${res.status}: ${redactText(body).slice(0, 200)}`);
         return null;
       }
       const data = (await res.json()) as { response?: string; error?: string };
@@ -134,7 +135,7 @@ async function ollamaGenerateText(settings: AppSettings, prompt: string, system:
       });
       if (!res.ok) {
         const body = await res.text().catch(() => "");
-        addLog("OLLAMA", `generateText HTTP ${res.status}: ${body.slice(0, 200)}`);
+        addLog("OLLAMA", `generateText HTTP ${res.status}: ${redactText(body).slice(0, 200)}`);
         return null;
       }
       const data = (await res.json()) as {

@@ -61,7 +61,7 @@ describe("cloudEgressAllowed gates", () => {
     expect(cloudCalls()).toEqual([]);
   });
 
-  it("analyzePaste: consent ON → the cloud branch is actually reached", async () => {
+  it("analyzePaste: consent ON + ordinary paste → the cloud branch is actually reached", async () => {
     stubFetch();
     const settings = {
       ...DEFAULT_SETTINGS,
@@ -69,8 +69,34 @@ describe("cloudEgressAllowed gates", () => {
       gemini_api_key: "test-key",
       ai_cloud_consent: true,
     };
-    await analyzePaste("GOCSPX-test-secret-value", settings);
-    expect(cloudCalls().length).toBeGreaterThan(0);
+    await analyzePaste("Please summarize this harmless note", settings);
+    expect(fetchedUrls.length).toBeGreaterThan(0);
+  });
+
+  it("analyzePaste: consent ON + raw secrets → verbatim local extraction, zero cloud calls", async () => {
+    stubFetch();
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      ai_provider: "api" as const,
+      gemini_api_key: "test-key",
+      ai_cloud_consent: true,
+    };
+    const res = await analyzePaste("GOCSPX-test-secret-value", settings);
+    expect(res.candidates.some((c) => c.value === "GOCSPX-test-secret-value" && c.family === "secret")).toBe(true);
+    expect(fetchedUrls).toEqual([]);
+  });
+
+  it("analyzePaste: consent ON + raw .env blob → no cloud, verbatim values, nothing dropped", async () => {
+    stubFetch();
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      ai_provider: "api" as const,
+      gemini_api_key: "test-key",
+      ai_cloud_consent: true,
+    };
+    const res = await analyzePaste("OPENAI_API_KEY=sk-test-secret-value\nGREETING=hello", settings);
+    expect(res.candidates.some((c) => c.value === "sk-test-secret-value")).toBe(true);
+    expect(fetchedUrls).toEqual([]);
   });
 
   it("autoComplete: consent OFF + Gemini key → null, zero cloud calls", async () => {
