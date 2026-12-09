@@ -48,3 +48,18 @@ export function takeFocusApp(): string | null {
   pendingFocusApp = null;
   return a;
 }
+
+export const OPEN_OR_CREATE_NOTE_EVENT = "indexarc-open-or-create-note";
+export interface ScratchpadNoteRequest { title: string; content?: string; }
+let pendingScratchpadNoteRequest: ScratchpadNoteRequest | null = null;
+
+export function requestScratchpadNote(title: string, content = ""): void {
+  pendingScratchpadNoteRequest = { title, content };
+  window.dispatchEvent(new Event(OPEN_OR_CREATE_NOTE_EVENT));
+}
+
+export function takePendingScratchpadNote(): ScratchpadNoteRequest | null {
+  const request = pendingScratchpadNoteRequest;
+  pendingScratchpadNoteRequest = null;
+  return request;
+}

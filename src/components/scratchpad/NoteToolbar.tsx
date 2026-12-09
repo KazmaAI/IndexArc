@@ -4,7 +4,7 @@
 import React from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { AlignJustify, ArrowLeftRight, Check, Copy, History, KeyRound, LifeBuoy, Loader2, MoreHorizontal, Save, Sparkles, Trash2, Undo2, Wand2, Zap, ZapOff } from "lucide-react";
+import { AlignJustify, ArrowLeftRight, Check, Copy, FileDown, History, KeyRound, LifeBuoy, Loader2, MoreHorizontal, Save, Sparkles, Trash2, Undo2, Wand2, Zap, ZapOff } from "lucide-react";
 import type { Busy, RewriteStyle } from "../../types";
 import type { TranslationDict } from "../../utils/i18n";
 import { fill } from "../home/DashboardCards";
@@ -33,6 +33,7 @@ export interface NoteToolbarProps {
   onSaveSecret: () => void;
   onSaveNote: () => void;
   onCopy: () => void;
+  onExportMarkdown: () => void;
   /** "Copy block" menu for quoted/fenced blocks in this note. */
   copyBlocksSlot?: React.ReactNode;
   onDetect: () => void;
@@ -161,6 +162,9 @@ export function NoteToolbar(p: NoteToolbarProps) {
                 <Save className="w-3.5 h-3.5" strokeWidth={1.75} /> {p.hasSecret ? t("scratchpad_save_secret") : t("scratchpad_save_note")}
               </MenuItem>
             )}
+            <MenuItem disabled={!p.hasText} onSelect={p.onExportMarkdown}>
+              <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} /> Export as `.md`
+            </MenuItem>
             <MenuItem onSelect={p.onHistory} title={t("scratchpad_history_title")}>
               <History className="w-3.5 h-3.5" strokeWidth={1.75} /> {t("scratchpad_history")}
             </MenuItem>

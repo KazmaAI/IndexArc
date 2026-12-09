@@ -5,6 +5,10 @@ import { getTranslation } from "../utils/i18n";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { isArabicText, maskValue } from "../utils";
 import { rankOmnibar } from "./omnibar/rank";
+import { htmlToPlainText } from "../lib/noteHtml";
+import type { ScratchTab } from "../types";
+
+export type PaletteCommand = "today" | "new" | "copy-secret" | "scan-env" | "ask";
 
 interface CommandPaletteModalProps {
   isOpen: boolean;
@@ -13,6 +17,9 @@ interface CommandPaletteModalProps {
   entries: VaultEntry[];
   onSelectEntry: (entry: VaultEntry) => void;
   onNavigateTab: (tab: Tab) => void;
+  scratchpadTabs: ScratchTab[];
+  onOpenScratchpad: (id: string) => void;
+  onCommand: (command: PaletteCommand, query: string) => void;
   settings: Settings | null;
 }
 
@@ -23,6 +30,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   entries,
   onSelectEntry,
   onNavigateTab,
+  scratchpadTabs,
+  onOpenScratchpad,
+  onCommand,
   settings,
 }) => {
   const t = (key: Parameters<typeof getTranslation>[1]) => getTranslation(settings, key);
@@ -55,6 +65,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     [t]
   );
 
+  const commandActions = [
+    { id: "palette-today", label: "Today's Daily Note", command: "today" as PaletteCommand, icon: <StickyNote className="w-4 h-4" /> },
+    { id: "palette-new", label: "New Note", command: "new" as PaletteCommand, icon: <StickyNote className="w-4 h-4" /> },
+    { id: "palette-copy-secret", label: "Copy Secret", command: "copy-secret" as PaletteCommand, icon: <KeyRound className="w-4 h-4" /> },
+    { id: "palette-scan-env", label: "Scan `.env` / Paste", command: "scan-env" as PaletteCommand, icon: <Terminal className="w-4 h-4" /> },
+    { id: "palette-ask", label: "Ask Ollama / AI", command: "ask" as PaletteCommand, icon: <Search className="w-4 h-4" /> },
+  ];
+
   const filteredEntries = useMemo(() => {
     const ranked = rankOmnibar(entries.map((entry) => ({
       id: entry.id,
@@ -69,19 +87,41 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     });
   }, [entries, query]);
 
-  const showNav = !query.trim();
-  const navCount = showNav ? navActions.length : 0;
+  const filteredScratchpad = useMemo(() => {
+    const items = scratchpadTabs.filter((tab) => !tab.archived).map((tab) => ({
+      id: tab.id,
+      title: tab.title || "Scratch",
+      kind: "note" as const,
+      haystack: tab.protected ? "" : htmlToPlainText(tab.content || "").slice(0, 500),
+      snippet: tab.protected ? "" : htmlToPlainText(tab.content || "").replace(/\s+/g, " ").trim().slice(0, 160),
+    }));
+    const ranked = rankOmnibar(items, query);
+    const ids = new Set(ranked.map((item) => item.id));
+    return ranked.map((rankedItem) => items.find((item) => item.id === rankedItem.id)!).filter((item) => ids.has(item.id));
+  }, [scratchpadTabs, query]);
 
-  // Flat selectable order for keyboard navigation (nav actions, then entries).
-  const total = navCount + filteredEntries.length;
+  const showNav = !query.trim();
+  const visibleNavActions = showNav ? navActions : [];
+  const paletteActions = [...visibleNavActions, ...commandActions];
+  const paletteActionCount = paletteActions.length;
+  const scratchpadCount = filteredScratchpad.length;
+
+  // Flat selectable order: navigation + commands, scratchpad, then vault entries.
+  const total = paletteActionCount + scratchpadCount + filteredEntries.length;
   const clamp = (i: number) => Math.max(0, Math.min(i, total - 1));
   const activate = (flatIndex: number) => {
     if (flatIndex < 0 || flatIndex >= total) return;
-    if (flatIndex < navCount) {
-      onNavigateTab(navActions[flatIndex].id as Tab);
+    if (flatIndex < paletteActionCount) {
+      const action = paletteActions[flatIndex];
+      const command = (action as { command?: PaletteCommand }).command;
+      if (command) onCommand(command, query);
+      else onNavigateTab(action.id as Tab);
+      onClose();
+    } else if (flatIndex < paletteActionCount + scratchpadCount) {
+      onOpenScratchpad(filteredScratchpad[flatIndex - paletteActionCount].id);
       onClose();
     } else {
-      onSelectEntry(filteredEntries[flatIndex - navCount]);
+      onSelectEntry(filteredEntries[flatIndex - paletteActionCount - scratchpadCount]);
       onClose();
     }
   };
@@ -154,7 +194,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 {t("palette_quick_nav")}
               </div>
               <div className="space-y-1">
-                {navActions.map((action, i) => (
+                {visibleNavActions.map((action, i) => (
                   <button
                     key={action.id}
                     type="button"
@@ -176,6 +216,38 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             </div>
           )}
 
+          {/* Milestone commands + scratchpad + vault */}
+          <div>
+            <div className="px-3 py-1.5 text-[10px] uppercase font-semibold tracking-wider" style={{ color: "var(--text-muted)" }}>Commands</div>
+            <div className="space-y-1">
+              {commandActions.map((action, i) => {
+                const flatIndex = visibleNavActions.length + i;
+                return (
+                  <button key={action.id} type="button" onClick={() => activate(flatIndex)} className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs hover:bg-[var(--bg-hover)]" style={{ color: "var(--text)", background: selectedIndex === flatIndex ? "var(--bg-hover)" : "transparent" }}>
+                    {action.icon}<span>{action.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div className="px-3 py-1.5 text-[10px] uppercase font-semibold tracking-wider" style={{ color: "var(--text-muted)" }}>Scratchpad ({filteredScratchpad.length})</div>
+            {filteredScratchpad.length === 0 ? <p className="px-3 py-3 text-xs italic" style={{ color: "var(--text-muted)" }}>No matching notes</p> : (
+              <div className="space-y-1">
+                {filteredScratchpad.map((note, i) => {
+                  const flatIndex = paletteActionCount + i;
+                  return (
+                    <button key={note.id} type="button" onClick={() => activate(flatIndex)} className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-[var(--bg-hover)]" style={{ color: "var(--text)", background: selectedIndex === flatIndex ? "var(--bg-hover)" : "transparent" }}>
+                      <div className="flex items-center gap-2" dir="auto"><StickyNote className="w-4 h-4 shrink-0" /><span className="font-medium truncate">{note.title}</span></div>
+                      {note.snippet && <div className="truncate max-w-md mt-1" dir="auto" style={{ color: "var(--text-muted)" }}>{note.snippet}</div>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Vault Entries */}
           <div>
             <div className="px-3 py-1.5 text-[10px] uppercase font-semibold tracking-wider" style={{ color: "var(--text-muted)" }}>
@@ -188,7 +260,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             ) : (
               <div className="space-y-1">
                 {filteredEntries.map((entry, i) => {
-                  const flatIndex = navCount + i;
+                  const flatIndex = paletteActionCount + scratchpadCount + i;
                   const isNote = entry.family === "note";
                   const isSecret = entry.family === "secret";
                   const isCmd = entry.family === "command";

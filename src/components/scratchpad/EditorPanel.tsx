@@ -18,6 +18,9 @@ import { EditorContent } from "@tiptap/react";
 import { useDocumentSurfaceStore, useVaultTrustStore, useWorkspaceUiStore } from "../../state/editorSurface";
 import { VaultDocumentSurface } from "../surface/VaultDocumentSurface";
 import { BacklinksPanel } from "../surface/BacklinksPanel";
+import { getPrefixBeforeCaret } from "./usePredictions";
+import { normalizeTitle } from "../surface/wikilinks";
+import { htmlToMarkdown } from "../../lib/noteMarkdown";
 
 export interface EditorPanelProps {
   active: ScratchTab;
@@ -76,6 +79,7 @@ export interface EditorPanelProps {
   slashOpen: boolean;
   spellRects: SpellRect[];
   statusMsg: string;
+  onStatus: (msg: string) => void;
   style: RewriteStyle;
   t: (key: keyof TranslationDict) => string;
   tabs: ScratchTab[];
@@ -108,9 +112,40 @@ export function EditorPanel() {
     handleSaveSecret, handleSmartSplitParagraphs, handleUndoRephrase, hasSecret, highlightColor, noteFontSize,
     noteOverflows, onContextMenu, onKeyDown, openCompare, openRescue, recordSnapshot, rephraseUndo, scrollEditor,
     setContent, setContextMenu, setGhostCompletion, setProtectConfirmInput, setProtectError, setProtectModal,
-    setSlashOpen, setStyle, settings, shellRef, slashOpen, spellRects, statusMsg, style, t, tabs, tiptap,
+    setSlashOpen, setStyle, settings, shellRef, slashOpen, spellRects, statusMsg, onStatus, style, t, tabs, tiptap,
     togglePin, togglePredictions, triggerAutocomplete, formatBar, openNote,
   } = ready;
+  const exportActiveNoteMarkdown = async () => {
+    const title = active?.title || "Note";
+    const { markdown, loss } = htmlToMarkdown(active?.content || "");
+    const losses = [
+      loss.underline ? `${loss.underline} underline` : "",
+      loss.textColor ? `${loss.textColor} text-color` : "",
+    ].filter(Boolean);
+    const warning = losses.length ? ` Warning: ${losses.join(" + ")} formatting cannot be preserved in Markdown.` : "";
+    const baseName = title.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").replace(/[. ]+$/g, "").trim() || "Note";
+    const filename = `${baseName}.md`;
+
+    const electron = window.electronAPI;
+    if (electron?.pickSaveDocFile && electron.writeDocFile) {
+      const filePath = await electron.pickSaveDocFile(filename);
+      if (!filePath) return;
+      const result = await electron.writeDocFile(filePath, markdown);
+      if (!result.ok) { onStatus(`Export failed${result.reason ? `: ${result.reason}` : "."}`); return; }
+      onStatus(`Exported ${filename}.${warning}`);
+      return;
+    }
+
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    onStatus(`Exported ${filename}.${warning}`);
+  };
+
   const noteActions = (
     <NoteToolbar
       appPicker={appPicker}
@@ -138,6 +173,7 @@ export function EditorPanel() {
         />
       }
       onCopy={handleCopy}
+      onExportMarkdown={() => { void exportActiveNoteMarkdown(); }}
       onDetect={() => analyze(activeId, htmlToPlainText(active?.content || ""))}
       onProofread={handleProofread}
       onRephrase={handleRephrase}
@@ -172,10 +208,10 @@ export function EditorPanel() {
           editing
         />
         <BacklinksPanel
-          notes={tabs.map((tab) => ({ title: tab.title, content: htmlToPlainText(tab.content || "") }))}
+          notes={tabs.map((tab) => ({ title: tab.title, content: tab.content || "" }))}
           title={active?.title || ""}
           onOpen={(title) => {
-            const match = tabs.find((tab) => tab.title === title);
+            const match = tabs.find((tab) => normalizeTitle(tab.title) === normalizeTitle(title));
             if (match && openNote) openNote(match.id);
           }}
         />
@@ -287,7 +323,7 @@ export function EditorPanel() {
                     if (view) {
                       try {
                         view.dispatch(view.state.tr.insertText(" " + ghostCompletion));
-                        triggerAutocomplete(tiptap.getText());
+                        triggerAutocomplete(getPrefixBeforeCaret(tiptap));
                       } catch {}
                       setGhostCompletion("");
                     }

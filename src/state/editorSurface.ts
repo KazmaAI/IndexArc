@@ -14,7 +14,7 @@ export type WorkspaceUiData = Pick<EditorPanelProps,
   | "enablePredictions" | "formatBar" | "ghostCompletion" | "handleAddToDictionary" | "handleApplySuggestion"
   | "handleCopy" | "handleIgnoreWord" | "handleOpenRevisions" | "handleProofread" | "handleRephrase"
   | "handleSaveNote" | "handleSaveSecret" | "handleSaveToApp" | "handleSmartSplitParagraphs" | "handleUndoRephrase"
-  | "hasSecret" | "noteOverflows" | "openCompare" | "openRescue" | "recordSnapshot" | "rephraseUndo"
+  | "hasSecret" | "noteOverflows" | "onStatus" | "openCompare" | "openRescue" | "recordSnapshot" | "rephraseUndo"
   | "setContextMenu" | "setGhostCompletion" | "setSlashOpen" | "setStyle" | "slashOpen" | "style"
   | "togglePredictions" | "triggerAutocomplete"
 > & { openNote?: (id: string) => void };

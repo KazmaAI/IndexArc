@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   copyText: (/** @type {string} */ text, /** @type {number | undefined} */ clearAfterMs, /** @type {string | undefined} */ html) => ipcRenderer.invoke("copy-text", text, clearAfterMs, html),
   readDocFile: (/** @type {string} */ filePath) => ipcRenderer.invoke("docs-read", filePath),
   pickDocFiles: () => ipcRenderer.invoke("docs-pick"),
+  pickSaveDocFile: (/** @type {string} */ defaultName) => ipcRenderer.invoke("docs-pick-save-md", defaultName),
   writeDocFile: (/** @type {string} */ filePath, /** @type {string} */ text) => ipcRenderer.invoke("docs-write", filePath, text),
   writeDocFileSync: (/** @type {string} */ filePath, /** @type {string} */ text) => ipcRenderer.sendSync("docs-write-sync", filePath, text),
   takePendingDocs: () => ipcRenderer.invoke("docs-take-pending"),

@@ -60,6 +60,15 @@ export function useTabActions({ activeId, setActiveId, setDetections, setRephras
     setActiveId(id);
   };
 
+  /** New explicitly titled note; title is not an application name. */
+  const addTabWithTitle = (title: string, content = ""): string => {
+    const id = uid();
+    const cleanTitle = title.trim() || `Scratch ${id}`;
+    setTabs((prev) => [...prev, { id, title: cleanTitle, content, title_custom: true }]);
+    setActiveId(id);
+    return id;
+  };
+
   const closeTab = async (id: string, skipConfirm: boolean = false) => {
     const target = tabs.find((x) => x.id === id);
     if (!skipConfirm && !window.confirm(fill(t("confirm_delete_note"), { title: target?.title || "Scratch" }))) return;
@@ -156,5 +165,5 @@ export function useTabActions({ activeId, setActiveId, setDetections, setRephras
     }
   }, []);
 
-  return { addTab, closeTab, commitRename, renameId, renameInputRef, renameValue, reorderTab, setRenameId, setRenameValue, startRename };
+  return { addTab, addTabWithTitle, closeTab, commitRename, renameId, renameInputRef, renameValue, reorderTab, setRenameId, setRenameValue, startRename };
 }

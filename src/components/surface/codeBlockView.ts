@@ -27,17 +27,35 @@ export const CodeBlockView = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ["pre", mergeAttributes(HTMLAttributes), ["code", 0]];
+    return ["pre", mergeAttributes(HTMLAttributes, { dir: "ltr" }), ["code", 0]];
   },
 
   addNodeView() {
     return ({ node, editor, getPos }) => {
       const dom = document.createElement("div");
       dom.className = "vault-code-block";
+      dom.dir = "ltr";
+      const codeRoot = document.createElement("div");
+      const language = document.createElement("input");
+      language.type = "text";
+      language.className = "code-language";
+      language.placeholder = "language";
+      language.value = String(node.attrs.language || "");
+      language.dir = "ltr";
+      language.setAttribute("aria-label", "Code language");
+      language.addEventListener("mousedown", (event) => event.stopPropagation());
+      language.addEventListener("change", () => {
+        const pos = getPos();
+        if (typeof pos !== "number") return;
+        const current = editor.view.state.doc.nodeAt(pos);
+        if (!current || current.type.name !== "codeBlock") return;
+        editor.view.dispatch(editor.view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, language: language.value.trim() }));
+      });
+      dom.append(language, codeRoot);
       let syncing = false;
       const view = new EditorView({
-        parent: dom,
-        state: EditorState.create({ doc: node.textContent }),
+        parent: codeRoot,
+        state: EditorState.create({ doc: node.textContent, extensions: [EditorView.contentAttributes.of({ dir: "ltr" })] }),
         dispatch: (transaction) => {
           view.update([transaction]);
           if (!transaction.docChanged || syncing) return;
@@ -56,8 +74,12 @@ export const CodeBlockView = Node.create({
       });
       return {
         dom,
+        contentDOM: null,
+        stopEvent: () => true,
+        ignoreMutation: () => true,
         update(updated) {
           if (updated.type.name !== "codeBlock") return false;
+          if (language.value !== String(updated.attrs.language || "")) language.value = String(updated.attrs.language || "");
           const next = updated.textContent;
           if (next !== view.state.doc.toString()) {
             syncing = true;

@@ -946,3 +946,20 @@ canvas { display: none !important; }
   padding: 4px 8px;
   font-size: 12px;
 }
+
+.vault-ref-source { display: none; }
+.vault-ref-pill {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 2px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--accent-bright);
+  cursor: pointer;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.vault-ref-pill:hover { border-color: var(--border-hover); }
+.wikilink { color: var(--accent-bright); cursor: pointer; text-decoration: underline; }

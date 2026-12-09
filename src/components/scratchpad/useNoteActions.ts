@@ -56,7 +56,7 @@ export function useNoteActions({ active, activeId, detection, protectedIdsRef, r
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: text }),
+        body: JSON.stringify({ content: text, tab_id: id }),
       });
       const data = await res.json();
       if (res.ok) {

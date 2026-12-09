@@ -1498,6 +1498,19 @@ function createWindow() {
   createTray();
 }
 
+handleTrusted("docs-pick-save-md", async (_e, defaultName) => {
+  const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : docWindow;
+  const options = {
+    title: "Export scratchpad note as Markdown",
+    defaultPath: String(defaultName || "Note.md"),
+    filters: [{ name: "Markdown", extensions: ["md"] }],
+  };
+  const result = parent
+    ? await dialog.showSaveDialog(parent, options)
+    : await dialog.showSaveDialog(options);
+  return result.canceled ? null : result.filePath || null;
+});
+
 handleTrusted("docs-pick", async () => {
   const parent = docWindow && !docWindow.isDestroyed() ? docWindow : mainWindow;
   const result = parent

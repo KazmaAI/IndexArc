@@ -10,6 +10,7 @@ interface ElectronAPI {
   copyText: (text: string, clearAfterMs?: number, html?: string) => Promise<boolean>;
   readDocFile?: (filePath: string) => Promise<DocFilePayload | null>;
   pickDocFiles?: () => Promise<string[]>;
+  pickSaveDocFile?: (defaultName: string) => Promise<string | null>;
   writeDocFile?: (filePath: string, text: string) => Promise<{ ok: boolean; reason?: string }>;
   writeDocFileSync?: (filePath: string, text: string) => boolean;
   onDocsOpen?: (cb: (paths: string[]) => void) => void;

@@ -4,8 +4,9 @@ import { Settings, RewriteStyle, Detection, Busy, ScratchTab, NoteBidiMode, type
 import { getTranslation } from "../utils/i18n";
 import { fill } from "./home/DashboardCards";
 import { drainScratchpadSaves } from "../scratchpadSaveQueue";
-import { takeHandoffNote, REOPEN_NOTE_EVENT, FOCUS_NOTE_EVENT, peekFocusNote, clearFocusNote, takeFocusApp } from "../noteHandoff";
+import { takeHandoffNote, REOPEN_NOTE_EVENT, FOCUS_NOTE_EVENT, peekFocusNote, clearFocusNote, takeFocusApp, OPEN_OR_CREATE_NOTE_EVENT, takePendingScratchpadNote } from "../noteHandoff";
 import { ensureHtmlParagraphs, htmlToPlainText } from "../lib/noteHtml";
+import { copyTextToClipboard } from "../lib/clipboard";
 
 import { type NoteRevision, getNoteRevisions, saveNoteRevision } from "./scratchpad/revisions";
 import { smartFormatParagraphs, uid, loadTabs } from "./scratchpad/noteTabs";
@@ -22,7 +23,9 @@ import { RescueModal } from "./scratchpad/RescueModal";
 import { CompareModal } from "./scratchpad/CompareModal";
 import { useArchive } from "./scratchpad/useArchive";
 import { useNoteProtection } from "./scratchpad/useNoteProtection";
-import { usePredictions } from "./scratchpad/usePredictions";
+import { getPrefixBeforeCaret, usePredictions } from "./scratchpad/usePredictions";
+import { acceptGhost, ghostKeyAction } from "../lib/intelligence/TextIntelligenceService";
+import { normalizeTitle } from "./surface/wikilinks";
 import { useNoteHistory } from "./scratchpad/useNoteHistory";
 import { useTabActions } from "./scratchpad/useTabActions";
 import { useScratchEditor } from "./scratchpad/useScratchEditor";
@@ -39,6 +42,19 @@ import { keyNameFromFragment } from "../../shared/apps";
 
 // Re-exported: these used to live here.
 export { type NoteRevision, getNoteRevisions, saveNoteRevision, smartFormatParagraphs };
+
+export async function copyVaultReference(keyName: string, onStatus: (msg: string) => void): Promise<void> {
+  let response: Response;
+  try { response = await fetch(`/api/cli/secret?name=${encodeURIComponent(keyName)}`); }
+  catch { onStatus("Could not reach IndexArc; no secret copied."); return; }
+  const data = await response.json().catch(() => ({})) as { value?: string; error?: string; candidates?: { id: string; name: string }[] };
+  if (response.status === 423) { onStatus("Vault is locked. Unlock IndexArc to copy this secret."); return; }
+  if (response.status === 409) { onStatus(`Duplicate key name "${keyName}". Rename duplicates or disambiguate; no secret copied.`); return; }
+  if (response.status === 404) { onStatus(`No matching secret named "${keyName}"; no secret copied.`); return; }
+  if (!response.ok || typeof data.value !== "string") { onStatus("Could not resolve secret; no secret copied."); return; }
+  if (!(await copyTextToClipboard(data.value, { sensitive: true }))) { onStatus("Clipboard copy failed; no secret copied."); return; }
+  onStatus(`Copied ${keyName}; clipboard auto-clear uses your setting.`);
+}
 
 let lastShow: string = SHOW_ALL;
 
@@ -101,12 +117,13 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   const activeIdRef = useRef<string>(activeId);
   activeIdRef.current = activeId;
   const editorRef = useRef<HTMLDivElement>(null);
+  const openWikilinkRef = useRef<(title: string) => void>(() => {});
   const lastActiveTabId = useRef<string>("");
   const lastNonEmptyContentRef = useRef<Record<string, string>>({});
   const lastSnapshotTimeRef = useRef<Record<string, number>>({});
   const updateScrollAffordancesRef = useRef<() => void>(() => {});
   const recomputeSpellRectsRef = useRef<() => void>(() => {});
-  const { enablePredictions, ghostCompletion, setCaretPos, setGhostCompletion, togglePredictions, triggerAutocomplete } = usePredictions({ activeIdRef, editorRef, protectedIdsRef });
+  const { cancelPrediction, enablePredictions, ghostCompletion, setCaretPos, setGhostCompletion, togglePredictions, triggerAutocomplete } = usePredictions({ activeIdRef, editorRef, protectedIdsRef });
 
   const recordSnapshot = useCallback(
     async (tabId: string, content: string, reason?: string) => {
@@ -158,7 +175,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
     window.addEventListener(FOCUS_NOTE_EVENT, onFocus);
     return () => window.removeEventListener(FOCUS_NOTE_EVENT, onFocus);
   }, []);
-  const { tiptap } = useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded });
+  const { tiptap } = useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded, onOpenWikilink: (title) => openWikilinkRef.current(title), onCopyVaultReference: (keyName) => copyVaultReference(keyName, setStatus) });
 
   // One size for dual-language notes: larger of EN/AR settings so neither
   // script is cramped, without per-script scaling that desyncs the overlay.
@@ -307,7 +324,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       const text = htmlToPlainText(active?.content || "").trim();
       if (!text) return;
       try {
-        const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: text }) });
+        const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: text, tab_id: activeIdRef.current }) });
         cands = res.ok ? ((await res.json()).candidates as AnalyzeCandidate[]) || [] : [];
       } catch {
         cands = [];
@@ -365,39 +382,111 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
     setStatus(t("scratchpad_content_restored"));
   }, [clearedAlert, setStatus, tiptap, settings]);
 
-  // Tab accepts a prediction. Arrow keys only move the caret — in an RTL
-  // note the left arrow is the key that used to commit the suggestion.
+  useEffect(() => cancelPrediction(), [activeId, cancelPrediction]);
+
+  const protectedSignature = tabs.filter((tab) => tab.protected).map((tab) => tab.id).join("|");
+  useEffect(() => cancelPrediction(), [protectedSignature, cancelPrediction]);
+
+  useEffect(() => {
+    if (!tiptap || tiptap.isDestroyed) return;
+    tiptap.on("update", cancelPrediction);
+    tiptap.on("selectionUpdate", cancelPrediction);
+    tiptap.on("blur", cancelPrediction);
+    return () => {
+      tiptap.off("update", cancelPrediction);
+      tiptap.off("selectionUpdate", cancelPrediction);
+      tiptap.off("blur", cancelPrediction);
+    };
+  }, [tiptap, cancelPrediction]);
+
+  const activePlainText = useMemo(() => htmlToPlainText(active?.content || ""), [active?.content]);
+  const detectedDir = useMemo(() => detectBaseDir(activePlainText), [activePlainText]);
+
+  // Tab accepts all; Ctrl/Cmd + horizontal word-step accepts one word.
+  // Direction-aware RTL handling uses ArrowLeft for word acceptance in RTL.
   // Undo and redo are ProseMirror's own keys. Handling them again here ran
   // a second undo, so one Ctrl+Z removed the last edit and the one before it.
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (!ghostCompletion || !enablePredictions) return;
-      if (e.key === "Tab" && !e.shiftKey) {
+      const action = ghostKeyAction({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        shiftKey: e.shiftKey,
+        rtl: detectedDir === "rtl",
+      });
+      if (action === "dismiss") {
         e.preventDefault();
-        // Insert as a ProseMirror text transaction — raw DOM insertNode on the
-        // editor fights the DOM observer and can duplicate text. No legacy
-        // onEditorInput afterwards: raw innerHTML into contentRef diverges
-        // from getHTML() on empty paragraphs and triggers a destructive
-        // setContent() re-parse (see handleApplySuggestion).
-        const view = tiptap && !tiptap.isDestroyed ? tiptap.view : null;
-        if (view) {
-          try {
-            view.dispatch(view.state.tr.insertText(" " + ghostCompletion));
-            triggerAutocomplete(tiptap.getText());
-          } catch {}
-          setGhostCompletion("");
-          setCaretPos(null);
-        }
+        cancelPrediction();
         return;
       }
-      if (e.key === "Escape" || e.key === "Backspace" || e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
-        setGhostCompletion("");
-        setCaretPos(null);
+      if (action !== "all" && action !== "word") {
+        if (e.key === "Backspace" || e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") cancelPrediction();
+        return;
       }
+      e.preventDefault();
+      const view = tiptap && !tiptap.isDestroyed ? tiptap.view : null;
+      if (!view) return;
+      try {
+        if (action === "all") {
+          view.dispatch(view.state.tr.insertText(" " + ghostCompletion));
+          cancelPrediction();
+          triggerAutocomplete(getPrefixBeforeCaret(tiptap));
+        } else {
+          const { taken, rest } = acceptGhost(ghostCompletion, "word");
+          view.dispatch(view.state.tr.insertText(taken));
+          cancelPrediction();
+          if (rest) setGhostCompletion(rest);
+          else triggerAutocomplete(getPrefixBeforeCaret(tiptap));
+        }
+      } catch {}
+      setCaretPos(null);
     },
-    [ghostCompletion, enablePredictions, tiptap, triggerAutocomplete, setGhostCompletion, setCaretPos]
+    [ghostCompletion, enablePredictions, tiptap, triggerAutocomplete, cancelPrediction, setGhostCompletion, setCaretPos, detectedDir]
   );
-  const { addTab, closeTab, commitRename, renameId, renameInputRef, renameValue, reorderTab, setRenameId, setRenameValue, startRename } = useTabActions({ activeId, setActiveId, setDetections, setRephraseUndo, setStatus, setTabs, t, tabs, titleTouched });
+  const { addTab, addTabWithTitle, closeTab, commitRename, renameId, renameInputRef, renameValue, reorderTab, setRenameId, setRenameValue, startRename } = useTabActions({ activeId, setActiveId, setDetections, setRephraseUndo, setStatus, setTabs, t, tabs, titleTouched });
+
+  const openWikilink = useCallback(async (rawTitle: string) => {
+    const title = rawTitle.trim();
+    if (!title) return;
+    const target = normalizeTitle(title);
+    const activeMatch = tabsRef.current.find((tab) => !tab.archived && normalizeTitle(tab.title) === target);
+    if (activeMatch) { setActiveId(activeMatch.id); return; }
+
+    let archivedMatch = (archivedTabs ?? []).find((tab) => normalizeTitle(tab.title) === target);
+    if (!archivedMatch) {
+      try {
+        const response = await fetch("/api/scratchpad/archive");
+        const data = await response.json();
+        const archived = Array.isArray(data.tabs) ? data.tabs as ScratchTab[] : [];
+        archivedMatch = archived.find((tab) => normalizeTitle(tab.title) === target);
+      } catch { /* create a new note when archive cannot be read */ }
+    }
+    if (archivedMatch) {
+      const response = await fetch("/api/scratchpad/restore-tab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tabId: archivedMatch.id }),
+      });
+      if (response.ok) { setActiveId(archivedMatch.id); return; }
+    }
+    addTabWithTitle(title);
+  }, [addTabWithTitle, archivedTabs, setActiveId]);
+  openWikilinkRef.current = (title) => { void openWikilink(title); };
+
+  useEffect(() => {
+    const onRequested = () => {
+      const request = takePendingScratchpadNote();
+      if (!request) return;
+      if (request.title.trim()) void openWikilink(request.title);
+      else addTab();
+    };
+    window.addEventListener(OPEN_OR_CREATE_NOTE_EVENT, onRequested);
+    onRequested();
+    return () => window.removeEventListener(OPEN_OR_CREATE_NOTE_EVENT, onRequested);
+  }, [addTab, openWikilink]);
+
   // Choosing an application shows only its notes; one with none yet
   // starts its first note so the editor never shows a note from elsewhere.
   const chooseApp = useCallback((v: string) => {
@@ -409,10 +498,6 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
 
   // Effective dir attribute for the editor + overlay.
   const noteDir: "auto" | "ltr" | "rtl" = bidiMode === "auto" ? "auto" : bidiMode;
-  const activePlainText = useMemo(() => htmlToPlainText(active?.content || ""), [active?.content]);
-  // htmlToPlainText sanitizes + DOM-parses the whole note — memoize it and the
-  // direction scan instead of re-running both on every render.
-  const detectedDir = useMemo(() => detectBaseDir(activePlainText), [activePlainText]);
   const activeCharCount = activePlainText.length;
   const activeWordCount = useMemo(() => activePlainText.trim().split(/\s+/).filter(Boolean).length, [activePlainText]);
   const activeReadingTime = Math.max(1, Math.ceil(activeWordCount / 200));
@@ -455,6 +540,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       analyze, b, canScrollDown, canScrollUp, contextMenu, copied, enablePredictions, formatBar,
       ghostCompletion, handleAddToDictionary, handleApplySuggestion, handleCopy, handleIgnoreWord,
       handleOpenRevisions, handleProofread, handleRephrase, handleSaveNote, handleSaveSecret: openSaveToApp,
+      onStatus: setStatus,
       handleSaveToApp: saveNoteToApp, handleSmartSplitParagraphs, handleUndoRephrase, hasSecret, noteOverflows,
       openCompare, openRescue, recordSnapshot, rephraseUndo, setContextMenu, setGhostCompletion, setSlashOpen,
       setStyle, slashOpen, style, togglePredictions, triggerAutocomplete, openNote: setActiveId,

@@ -1,5 +1,9 @@
 import { useEditor } from "@tiptap/react";
+import { Extension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
+import { Plugin } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import TiptapUnderline from "@tiptap/extension-underline";
 import { TextStyle } from "@tiptap/extension-text-style";
 import Color from "@tiptap/extension-color";
@@ -16,9 +20,185 @@ import { ensureHtmlParagraphs, normalizePastedHtml } from "../../lib/noteHtml";
 import { normalizePastedPlain, plainToParagraphHtml, plainToSimpleHtml } from "../../lib/clipboardText";
 import { isDefaultNoteTitle } from "../../lib/mergeLoadedTabs";
 import { mergeSyncedScratchpadTab } from "../../scratchpadSaveQueue";
-import type { EditorView } from "@tiptap/pm/view";
+import { CodeBlockView } from "../surface/codeBlockView";
+import { LINK_RE, suggestTitles } from "../surface/wikilinks";
+import { copyTextToClipboard } from "../../lib/clipboard";
 import type { Dispatch, SetStateAction, RefObject } from "react";
 import type { ScratchTab, NoteBidiMode, Settings } from "../../types";
+
+export const VAULT_REF_RE = /\{\{vault:([A-Za-z0-9_]+)\}\}/g;
+
+function vaultReferenceDecorations(doc: ProseMirrorNode, onCopyVaultReference: (keyName: string) => void | Promise<void>): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.nodesBetween(0, doc.content.size, (node: ProseMirrorNode, pos: number) => {
+    if (!node.isText || !node.text) return true;
+    VAULT_REF_RE.lastIndex = 0;
+    for (const match of node.text.matchAll(VAULT_REF_RE)) {
+      const keyName = match[1];
+      const start = pos + (match.index ?? 0);
+      const end = start + match[0].length;
+      const pill = document.createElement("span");
+      pill.className = "vault-ref-pill";
+      pill.dir = "ltr";
+      pill.setAttribute("role", "button");
+      pill.setAttribute("tabindex", "0");
+      pill.setAttribute("data-vault-key", keyName);
+      pill.textContent = `🔑 ${keyName}`;
+      pill.title = `Copy ${keyName} from encrypted vault`;
+      const copy = (event: Event) => { event.preventDefault(); event.stopPropagation(); void onCopyVaultReference(keyName); };
+      pill.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
+      pill.addEventListener("click", copy);
+      pill.addEventListener("keydown", (event) => { const keyboard = event as KeyboardEvent; if (keyboard.key === "Enter" || keyboard.key === " ") copy(event); });
+      // Replaced by registered handler in createVaultReferencePlugin; source remains secret-free.
+      decorations.push(Decoration.inline(start, end, { class: "vault-ref-source", dir: "ltr" }));
+      decorations.push(Decoration.widget(start, pill, { side: 1, key: `vault-ref:${keyName}:${start}` }));
+    }
+    return true;
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+export function createVaultReferencePlugin(onCopyVaultReference: (keyName: string) => void | Promise<void>): Plugin {
+  return new Plugin({
+    state: { init: (_config, state) => vaultReferenceDecorations(state.doc, onCopyVaultReference), apply: (tr, value, _old, next) => tr.docChanged ? vaultReferenceDecorations(next.doc, onCopyVaultReference) : value },
+    props: { decorations(state) { return this.getState(state); } },
+  });
+}
+
+function inCodeContext(view: EditorView): boolean {
+  const $head = view.state.selection.$head;
+  return $head.parent.type.spec.code === true || $head.parent.type.name === "codeBlock" || $head.parent.type.name === "pre" || $head.marks().some((mark) => mark.type.name === "code" || mark.type.spec.code === true);
+}
+
+function openWikilinkQuery(view: EditorView): { query: string; from: number; to: number } | null {
+  if (inCodeContext(view)) return null;
+  const $head = view.state.selection.$head;
+  const before = $head.parent.textContent.slice(0, $head.parentOffset);
+  const lastOpen = before.lastIndexOf("[[");
+  if (lastOpen < 0 || before.lastIndexOf("]]") > lastOpen) return null;
+  const query = before.slice(lastOpen + 2);
+  if (query.includes("[") || query.includes("]") || query.includes("\n")) return null;
+  return { query, from: $head.start() + lastOpen, to: $head.pos };
+}
+
+function wikilinkTitleAt(view: EditorView, pos: number): string | null {
+  let title: string | null = null;
+  view.state.doc.nodesBetween(0, view.state.doc.content.size, (node: ProseMirrorNode, nodePos: number) => {
+    if (title !== null) return false;
+    if (!node.isText || !node.text) return true;
+    const inCode = view.state.doc.resolve(nodePos).marks().some((mark) => mark.type.name === "code" || mark.type.spec.code === true) || view.state.doc.resolve(nodePos).parent.type.spec.code === true || view.state.doc.resolve(nodePos).parent.type.name === "codeBlock" || view.state.doc.resolve(nodePos).parent.type.name === "pre";
+    if (inCode) return false;
+    LINK_RE.lastIndex = 0;
+    for (const match of node.text.matchAll(LINK_RE)) {
+      const start = nodePos + (match.index ?? 0);
+      const end = start + match[0].length;
+      if (start <= pos && pos <= end) {
+        title = match[1].trim();
+        return false;
+      }
+    }
+    return true;
+  });
+  return title;
+}
+
+function wikilinkDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.nodesBetween(0, doc.content.size, (node: ProseMirrorNode, pos: number) => {
+    if (!node.isText || !node.text) return true;
+    const $pos = doc.resolve(pos);
+    if ($pos.parent.type.spec.code === true || $pos.parent.type.name === "codeBlock" || $pos.parent.type.name === "pre" || $pos.marks().some((mark) => mark.type.name === "code" || mark.type.spec.code === true)) return false;
+    LINK_RE.lastIndex = 0;
+    for (const match of node.text.matchAll(LINK_RE)) {
+      const title = match[1].trim();
+      if (!title) continue;
+      const start = pos + (match.index ?? 0);
+      decorations.push(Decoration.inline(start, start + match[0].length, { class: "wikilink", dir: "auto", "data-wikilink-title": title }));
+    }
+    return true;
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+export function createWikilinksPlugin(options: { getTitles: () => string[]; onOpen: (title: string) => void }): Plugin {
+  let popup: HTMLDivElement | null = null;
+  let selectedIndex = 0;
+  let suggestions: string[] = [];
+
+  const close = () => { suggestions = []; selectedIndex = 0; if (popup) popup.hidden = true; };
+  const complete = (view: EditorView, title: string) => {
+    const info = openWikilinkQuery(view);
+    if (!info) return close();
+    view.dispatch(view.state.tr.insertText(`[[${title}]]`, info.from, info.to));
+    close();
+    view.focus();
+  };
+  const render = (view: EditorView) => {
+    if (!popup) return;
+    const info = openWikilinkQuery(view);
+    if (!info) return close();
+    suggestions = suggestTitles(options.getTitles(), info.query);
+    selectedIndex = Math.min(selectedIndex, Math.max(0, suggestions.length - 1));
+    popup.replaceChildren();
+    if (!suggestions.length) return close();
+    popup.hidden = false;
+    let left = 0;
+    let top = 0;
+    try {
+      const coords = view.coordsAtPos(view.state.selection.from);
+      left = coords.left;
+      top = coords.bottom + 4;
+    } catch { /* layout is unavailable (e.g. detached editor); keep popup visible */ }
+    popup.style.left = `${Math.round(left)}px`;
+    popup.style.top = `${Math.round(top)}px`;
+    suggestions.forEach((title, index) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "wikilink-suggestion";
+      item.dir = "auto";
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(index === selectedIndex));
+      item.textContent = title;
+      item.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); complete(view, title); });
+      popup!.appendChild(item);
+    });
+  };
+
+  return new Plugin({
+    state: { init: (_config, state) => wikilinkDecorations(state.doc), apply: (tr, value, _old, next) => tr.docChanged ? wikilinkDecorations(next.doc) : value },
+    props: {
+      decorations(state) { return this.getState(state); },
+      handleKeyDown(view, event) {
+        if (!suggestions.length) return false;
+        if (event.key === "ArrowDown") { event.preventDefault(); selectedIndex = (selectedIndex + 1) % suggestions.length; render(view); return true; }
+        if (event.key === "ArrowUp") { event.preventDefault(); selectedIndex = (selectedIndex - 1 + suggestions.length) % suggestions.length; render(view); return true; }
+        if (event.key === "Enter" || event.key === "Tab") { event.preventDefault(); complete(view, suggestions[selectedIndex]); return true; }
+        if (event.key === "Escape") { event.preventDefault(); close(); return true; }
+        return false;
+      },
+      handleClick(view, pos, event) {
+        const target = event.target instanceof HTMLElement ? event.target.closest(".wikilink") : null;
+        const title = target?.getAttribute("data-wikilink-title") || wikilinkTitleAt(view, pos);
+        if (!title) return false;
+        event.preventDefault();
+        close();
+        options.onOpen(title);
+        return true;
+      },
+    },
+    view(view) {
+      popup = document.createElement("div");
+      popup.className = "wikilink-suggestion-popup";
+      popup.setAttribute("role", "listbox");
+      popup.hidden = true;
+      popup.dir = "auto";
+      popup.style.position = "fixed";
+      popup.style.zIndex = "80";
+      document.body.appendChild(popup);
+      return { update: render, destroy() { popup?.remove(); popup = null; close(); }, };
+    },
+  });
+}
 
 export interface UseScratchEditorArgs {
   activeId: string;
@@ -40,6 +220,8 @@ export interface UseScratchEditorArgs {
   tabsRef: RefObject<ScratchTab[]>;
   titleTouched: RefObject<Record<string, boolean>>;
   serverLoaded: RefObject<boolean>;
+  onOpenWikilink?: (title: string) => void;
+  onCopyVaultReference?: (keyName: string) => void | Promise<void>;
 }
 
 const titleSaveTimers = new Map<string, number>();
@@ -80,16 +262,31 @@ function writeSelectionClipboard(view: EditorView, event: ClipboardEvent, cut: b
 
 // The TipTap editor instance, the exit-flush hook, and per-tab content/BIDI sync.
 // Moved verbatim from ScratchpadTab (R3.4); the component wires the inputs.
-export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded }: UseScratchEditorArgs) {
+export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded, onOpenWikilink, onCopyVaultReference }: UseScratchEditorArgs) {
   // TipTap industry editor — stable, transactional, BIDI-aware
   const tiptap = useEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
         dropcursor: { width: 2, color: "var(--accent)" },
+        codeBlock: false,
         // TipTap's transactional undo/redo (Ctrl+Z / Ctrl+Y, toolbar buttons).
         // The legacy custom innerHTML snapshot stack below is dormant.
         undoRedo: {},
+      }),
+      CodeBlockView,
+      Extension.create({
+        name: "indexarcVaultReferences",
+        addProseMirrorPlugins() { return [createVaultReferencePlugin((keyName) => onCopyVaultReference?.(keyName))]; },
+      }),
+      Extension.create({
+        name: "indexarcWikilinks",
+        addProseMirrorPlugins() {
+          return [createWikilinksPlugin({
+            getTitles: () => tabsRef.current.map((tab) => tab.title).filter(Boolean),
+            onOpen: (title) => onOpenWikilink?.(title),
+          })];
+        },
       }),
       TiptapUnderline,
       TextStyle,

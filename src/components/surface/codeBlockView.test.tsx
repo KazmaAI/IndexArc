@@ -17,6 +17,14 @@ describe("CodeMirror code block", () => {
     expect(block).toBeTruthy();
     expect(block?.querySelector(".cm-editor")).toBeTruthy();
     expect(block?.textContent).toContain("const n = 1");
+    expect((block as HTMLElement).dir).toBe("ltr");
+    expect(block?.querySelector(".cm-content")?.getAttribute("dir")).toBe("ltr");
+    const language = block?.querySelector<HTMLInputElement>(".code-language");
+    expect(language?.value).toBe("ts");
+    language!.value = "python";
+    language!.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(editor.getHTML()).toContain("data-language=\"python\"");
+    expect(editor.getHTML()).toContain("dir=\"ltr\"");
     editor.destroy();
     host.remove();
   });

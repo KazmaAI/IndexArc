@@ -1,16 +1,17 @@
 export type GhostAction = "all" | "word" | "dismiss";
 
-export function ghostKeyAction(event: { key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }): GhostAction | null {
+export function ghostKeyAction(event: { key: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean; rtl?: boolean }): GhostAction | null {
   if (event.key === "Escape") return "dismiss";
   if (event.key === "Tab" && !event.shiftKey) return "all";
-  if (event.key === "ArrowRight" && (event.ctrlKey || event.metaKey) && !event.shiftKey) return "word";
+  const wordKey = event.rtl ? "ArrowLeft" : "ArrowRight";
+  if (event.key === wordKey && (event.ctrlKey || event.metaKey) && !event.shiftKey) return "word";
   return null;
 }
 
 export function acceptGhost(ghost: string, action: Exclude<GhostAction, "dismiss">): { taken: string; rest: string } {
   if (!ghost) return { taken: "", rest: "" };
   if (action === "all") return { taken: ghost, rest: "" };
-  const match = /^(?:\s+|\S+)/.exec(ghost);
+  const match = /^\s*\S+/.exec(ghost);
   const taken = match ? match[0] : ghost;
   return { taken, rest: ghost.slice(taken.length) };
 }

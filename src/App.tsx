@@ -18,10 +18,11 @@ import {
   LibraryFilter,
   WatchedFolderRow,
   HealthReport,
+  ScratchTab,
 } from "./types";
 
 import { getTranslation } from "./utils/i18n";
-import { focusScratchpadNote, offerNoteToScratchpad } from "./noteHandoff";
+import { focusScratchpadNote, offerNoteToScratchpad, requestScratchpadNote } from "./noteHandoff";
 
 // Subcomponents — Scratchpad is TipTap-heavy, lazy-split to keep main bundle ~220kB
 import { HomeTab } from "./components/HomeTab";
@@ -109,6 +110,7 @@ export default function App() {
 
   // ask
   const [query, setQuery] = useState("");
+  const [scratchpadTabs, setScratchpadTabs] = useState<ScratchTab[]>([]);
   const [asking, setAsking] = useState(false);
   const askResults = useVault((s) => s.askResults);
   const askAnswer = useVault((s) => s.askAnswer);
@@ -119,6 +121,16 @@ export default function App() {
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>("all");
   const [libraryQuery, setLibraryQuery] = useState("");
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    if (!cmdPaletteOpen) return;
+    let cancelled = false;
+    void fetch("/api/scratchpad")
+      .then((response) => (response.ok ? response.json() : { tabs: [] }))
+      .then((data) => { if (!cancelled) setScratchpadTabs(Array.isArray(data.tabs) ? data.tabs : []); })
+      .catch(() => { if (!cancelled) setScratchpadTabs([]); });
+    return () => { cancelled = true; };
+  }, [cmdPaletteOpen]);
 
   // folder scan
   const [folderPath, setFolderPath] = useState("");
@@ -746,6 +758,38 @@ return (
           }
         }}
         onNavigateTab={(t) => setTab(t)}
+        scratchpadTabs={scratchpadTabs}
+        onOpenScratchpad={(id) => { focusScratchpadNote(id); setTab("scratchpad"); }}
+        onCommand={(command, currentQuery) => {
+          const trimmedQuery = currentQuery.trim();
+          if (command === "today") {
+            const now = new Date();
+            const title = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+            setTab("scratchpad");
+            requestScratchpadNote(title);
+          } else if (command === "new") {
+            setTab("scratchpad");
+            requestScratchpadNote("");
+          } else if (command === "copy-secret") {
+            const needle = trimmedQuery.toLocaleLowerCase();
+            const match = entries.find((entry) =>
+              (entry.family === "secret" || entry.family === "unknown") &&
+              (!needle || `${entry.name} ${entry.type} ${entry.value} ${entry.raw_fragment} ${(entry.labels || []).join(" ")}`.toLocaleLowerCase().includes(needle)),
+            );
+            if (match) {
+              void (async () => {
+                const ok = await copyTextToClipboard(match.value, { sensitive: true });
+                showToast(ok ? fill(t("toast_copied_name"), { name: match.name }) : t("copy_failed"), ok ? "success" : "error");
+              })();
+            } else showToast("No matching secret", "info");
+          } else if (command === "scan-env") {
+            if (trimmedQuery) setPaste(trimmedQuery);
+            setTab("analyze");
+          } else if (command === "ask") {
+            if (trimmedQuery) setQuery(trimmedQuery);
+            setTab("ask");
+          }
+        }}
         settings={settings}
       />
 
