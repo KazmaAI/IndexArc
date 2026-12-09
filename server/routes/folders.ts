@@ -10,6 +10,7 @@ import type { AnalyzeCandidate, WatchedFolder } from "../types.js";
 import type { RouteContext } from "./types.js";
 import { validateBody } from "../request-body.js";
 import { BODIES } from "./bodies.js";
+import { assertInsideScanRoot, isHosted } from "../hosted.js";
 
 async function registerAndMaybeWatch(
   ctx: RouteContext,
@@ -69,10 +70,15 @@ export function foldersRoutes(ctx: RouteContext) {
   });
 
   r.post("/scan", validateBody(BODIES.folders["POST /scan"]), async (req, res) => {
-    const folderPath = String(req.body?.path ?? "").trim();
+    let folderPath = String(req.body?.path ?? "").trim();
     if (!folderPath) return res.status(400).json({ error: "Folder path is required" });
     const useAi = !!req.body?.use_ai;
     const keepWatching = req.body?.watch !== false;
+
+    if (isHosted()) {
+      try { folderPath = assertInsideScanRoot(folderPath); }
+      catch (e: any) { return res.status(400).json({ error: e.message }); }
+    }
 
     try {
       const session = await scanFolder(store, store.getSettings(), {
@@ -242,6 +248,7 @@ export function fsRoutes(_ctx: RouteContext) {
   // frontend opens the picker via /list with an empty path, which already
   // returns the root listing.
   r.get("/list", (req, res) => {
+    if (isHosted()) return res.status(404).json({ error: "Not available in hosted mode" });
     try {
       const dirPath = String(req.query.path || "").trim();
       if (!dirPath) {

@@ -101,6 +101,7 @@ export function vaultRoutes(ctx: RouteContext) {
   });
 
   r.post("/remove-password", validateBody(BODIES.vault["POST /remove-password"]), async (req, res) => {
+    if (process.env.HOSTED === "1") return res.status(403).json({ error: "Removing vault encryption is disabled in HOSTED=1" });
     // Success here writes the vault to disk DECRYPTED, so guessing this
     // endpoint must be as hard as guessing the unlock endpoint.
     const gate = throttle(req, res, { max: 10 });
@@ -216,6 +217,9 @@ export function vaultRoutes(ctx: RouteContext) {
 /** Middleware: check if vault is unlocked */
 export function checkVaultUnlocked(ctx: RouteContext) {
   return (req: any, res: any, next: any) => {
+    if (process.env.HOSTED === "1" && !ctx.store.isEncryptionEnabled()) {
+      return res.status(423).json({ error: "Vault encryption is required in HOSTED=1", encrypted_required: true });
+    }
     if (ctx.store.isLocked()) {
       return res.status(423).json({ error: "Vault is locked", is_locked: true });
     }

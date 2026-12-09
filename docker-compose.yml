@@ -1,0 +1,49 @@
+services:
+  indexarc:
+    build: .
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      HOSTED: "1"
+      NODE_ENV: production
+      INDEXARC_ROOT: /app/data
+      INDEXARC_DIST_DIR: /app/dist
+      INDEXARC_SCAN_ROOT: /workspace
+      INDEXARC_EMERGENCY_DIR: /app/data/emergency
+      INDEXARC_ALLOWED_HOSTS: ${INDEXARC_ALLOWED_HOSTS:?set the public HTTPS hostname}
+      INDEXARC_PUBLIC_ORIGIN: ${INDEXARC_PUBLIC_ORIGIN:?set https://your-public-hostname}
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:?set your Cloudflare Access team domain}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set your Cloudflare Access application AUD}
+      OWNER_EMAIL: ${OWNER_EMAIL:?set your Cloudflare Access owner email}
+      INDEXARC_API_TOKEN: ${INDEXARC_API_TOKEN:?set a 64-hex application token}
+      INDEXARC_SETTINGS_KEY: ${INDEXARC_SETTINGS_KEY:?set a base64-encoded 32-byte key}
+      # Alternative mounted secret (use instead of INDEXARC_SETTINGS_KEY):
+      # INDEXARC_SETTINGS_KEY_FILE: /run/secrets/indexarc_settings_key
+      INDEXARC_ALLOW_BOOTSTRAP: "0"
+    volumes:
+      - indexarc-data:/app/data
+      - indexarc-workspace:/workspace
+    networks:
+      - private
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:?set your Cloudflare Tunnel token}
+    depends_on:
+      - indexarc
+    networks:
+      - private
+    # No host ports. In Cloudflare Zero Trust, route the public hostname for
+    # this tunnel to http://indexarc:3000 on the private Docker bridge.
+
+networks:
+  private:
+    driver: bridge
+
+volumes:
+  indexarc-data:
+  indexarc-workspace:

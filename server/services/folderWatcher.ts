@@ -4,6 +4,7 @@ import type { VaultStore } from "../store.js";
 import type { AppSettings, WatchedFolder } from "../types.js";
 import { isIgnoredDirName, scanFileIntoSession } from "./folderScan.js";
 import { addLog } from "../logs.js";
+import { assertInsideScanRoot, isHosted } from "../hosted.js";
 
 type WatcherHandle = {
   watcher: fs.FSWatcher;
@@ -60,7 +61,11 @@ export class FolderWatcherManager {
 
   start(folder: WatchedFolder, sessionId: string): boolean {
     this.stop(folder.id);
-    const dir = path.resolve(folder.path);
+    let dir = path.resolve(folder.path);
+    if (isHosted()) {
+      try { dir = assertInsideScanRoot(dir); }
+      catch { return false; }
+    }
     if (!fs.existsSync(dir)) {
       addLog("WATCH", `Cannot watch missing path: ${dir}`);
       return false;

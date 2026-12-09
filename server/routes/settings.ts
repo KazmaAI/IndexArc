@@ -6,6 +6,7 @@ import { reindexAllEntries } from "../services/vault.js";
 import type { RouteContext } from "./types.js";
 import { validateBody } from "../request-body.js";
 import { BODIES } from "./bodies.js";
+import { endpointLoopbackOrConfigured, isHosted } from "../hosted.js";
 
 // API keys are write-only: they are accepted by POST and never returned.
 // GET responses carry `*_api_key_configured` booleans instead.
@@ -140,7 +141,14 @@ export function settingsRoutes(ctx: RouteContext) {
     // centrally (providers also guard defensively at call time).
     for (const k of ["ollama_base_url", "local_openai_base_url"] as const) {
       const v = patch[k];
-      if (typeof v === "string" && v.trim() && !isHttpUrl(v)) {
+      if (isHosted()) {
+        if (v !== undefined) {
+          const kind = k === "ollama_base_url" ? "ollama" : "local_openai";
+          if (typeof v !== "string" || !endpointLoopbackOrConfigured(v, kind)) {
+            return res.status(400).json({ error: `${k} must remain on loopback or match its configured environment endpoint in HOSTED=1` });
+          }
+        }
+      } else if (typeof v === "string" && v.trim() && !isHttpUrl(v)) {
         return res.status(400).json({ error: `${k} must be a valid http(s) URL` });
       }
     }

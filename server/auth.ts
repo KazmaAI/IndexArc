@@ -1,5 +1,7 @@
 import crypto from "crypto";
 import type { Request, Response, NextFunction } from "express";
+import { isHosted, normalizeHost, parseHostedConfig } from "./hosted.js";
+import { verifyCloudflareAccessJwt } from "./cloudflareAccess.js";
 
 // One random token per server process. Every /api request must present it as
 // the X-IndexArc-Token header (with the narrow exemptions below). This is what
@@ -15,7 +17,11 @@ import type { Request, Response, NextFunction } from "express";
 // server runs in a utilityProcess); a standalone `node dist/server.cjs` makes
 // its own.
 const envToken = process.env.INDEXARC_API_TOKEN;
-const token = envToken && /^[0-9a-f]{64}$/.test(envToken) ? envToken : crypto.randomBytes(32).toString("hex");
+const token = envToken && /^[0-9a-fA-F]{64}$/.test(envToken)
+  ? envToken
+  : isHosted()
+    ? "" // Hosted startup validates the original value; never replace it with randomness.
+    : crypto.randomBytes(32).toString("hex");
 
 // Non-reversible proof-of-identity for the readiness probe: the Electron
 // shell computes the same value from the token it holds and refuses to load
@@ -27,8 +33,9 @@ export function serverIdentity(): string {
 }
 
 // Kept in env for in-process tests; shared/child-env.cjs strips it from any
-// third-party child this process spawns.
-(process.env as Record<string, string | undefined>).INDEXARC_API_TOKEN = token;
+// third-party child this process spawns. Hosted mode never rewrites a malformed
+// caller-supplied value before startup validation can reject it.
+if (!isHosted()) (process.env as Record<string, string | undefined>).INDEXARC_API_TOKEN = token;
 
 const LOCAL_HOST_RE = /^(127\.0\.0\.1|localhost|\[::1\]|::1)(:\d+)?$/i;
 
@@ -80,26 +87,67 @@ export function setCliVerifier(fn: CliVerifier | null) {
 // Constant-time token comparison (RESIDUAL-4): comparing sha256 digests of
 // both sides gives equal-length buffers — timingSafeEqual then leaks neither
 // content nor length of the presented value.
-function tokenMatches(presented: string): boolean {
+function tokenMatches(presented: string, secret = token): boolean {
   const a = crypto.createHash("sha256").update(presented).digest();
-  const b = crypto.createHash("sha256").update(token).digest();
+  const b = crypto.createHash("sha256").update(secret).digest();
   return crypto.timingSafeEqual(a, b);
 }
 
-export function apiAuthMiddleware(req: Request, res: Response, next: NextFunction): void {
-  // 1) Host allowlist — applies to everything under /api.
+function isMutatingMethod(method: string): boolean {
+  return method === "POST" || method === "PATCH" || method === "PUT" || method === "DELETE";
+}
+
+function reject(res: Response, status: number, error: string): void {
+  res.status(status).json({ error });
+}
+
+export async function apiAuthMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
   const host = String(req.headers.host || "").trim();
-  if (!LOCAL_HOST_RE.test(host)) {
-    res.status(403).json({ error: "Forbidden host" });
+
+  if (isHosted()) {
+    let config;
+    try { config = parseHostedConfig(process.env); } catch { reject(res, 403, "Forbidden"); return; }
+
+    // Hosted mode uses an explicit normalized hostname allowlist. Never fall
+    // back to loopback matching or trust forwarded Host without a trusted proxy.
+    if (!config.allowedHosts.includes(normalizeHost(host))) { reject(res, 403, "Forbidden host"); return; }
+    if (req.headers["sec-fetch-site"] === "cross-site") { reject(res, 403, "Cross-site requests are forbidden"); return; }
+
+    if (isMutatingMethod(req.method)) {
+      if (req.headers.origin !== config.publicOrigin) { reject(res, 403, "Forbidden origin"); return; }
+      if (req.headers["sec-fetch-site"] === "cross-site") { reject(res, 403, "Cross-site requests are forbidden"); return; }
+    }
+
+    // Cloudflare Access is necessary, not sufficient. Browser-provided
+    // Cf-Access-Authenticated-User-Email headers are deliberately ignored.
+    const accessJwt = String(req.header("cf-access-jwt-assertion") ?? "");
+    const accessOk = await verifyCloudflareAccessJwt(accessJwt, {
+      teamDomain: config.teamDomain,
+      accessAud: config.accessAud,
+      ownerEmail: config.ownerEmail,
+    });
+    if (!accessOk) { reject(res, 401, "Unauthorized"); return; }
+
+    if (req.path === "/auth/bootstrap") { reject(res, 404, "Not found"); return; }
+
+    // SSE cannot set X-IndexArc-Token. Cloudflare Access is still required;
+    // a one-time ticket can replace only the app token, never replace Access.
+    if (req.path === "/events" && consumeSseTicket(req.query.ticket)) { next(); return; }
+
+    // Require the existing app token in addition to Cloudflare Access.
+    if (!tokenMatches(String(req.header("x-indexarc-token") ?? ""), config.apiToken)) { reject(res, 401, "Unauthorized"); return; }
+    if (req.path === "/activity" && req.method === "POST") { lastActivity = Date.now(); res.status(204).end(); return; }
+    if (isUserActivity(req)) lastActivity = Date.now();
+    next();
     return;
   }
 
+  // 1) Host allowlist — applies to everything under /api.
+  if (!LOCAL_HOST_RE.test(host)) { reject(res, 403, "Forbidden host"); return; }
+
   // 2) No browser ever has a legitimate cross-site reason to call this API.
   const site = req.headers["sec-fetch-site"];
-  if (site === "cross-site") {
-    res.status(403).json({ error: "Cross-site requests are forbidden" });
-    return;
-  }
+  if (site === "cross-site") { reject(res, 403, "Cross-site requests are forbidden"); return; }
 
   // 3) Health probe (used by the Electron shell before the window loads).
   if (req.path === "/ping") {

@@ -2,10 +2,10 @@
 //
 // installApiAuth() wraps window.fetch once, at startup, so every existing
 // fetch("/api/...") call transparently carries the X-IndexArc-Token header.
-// The token comes from the Electron preload bridge when available, otherwise
-// from GET /api/auth/bootstrap (same-origin + loopback only, per the server's
-// Host allowlist). The token lives in module memory only — never in
-// localStorage, never in URLs.
+// The token comes from the Electron preload bridge when available, from
+// GET /api/auth/bootstrap on a local browser, or from a one-time remote-browser
+// prompt (also available through setApiToken). The token lives in module memory
+// only — never in localStorage, never in URLs.
 
 const TOKEN_HEADER = "X-IndexArc-Token";
 
@@ -13,7 +13,25 @@ let cachedToken: string | null = null;
 let tokenPromise: Promise<string | null> | null = null;
 const origFetch: typeof window.fetch = window.fetch.bind(window);
 
+/** Provide a remote server's X-IndexArc-Token; kept in module memory only. */
+export function setApiToken(token: string): void {
+  cachedToken = token.trim() || null;
+  tokenPromise = cachedToken ? Promise.resolve(cachedToken) : null;
+}
+
+export function clearApiToken(): void {
+  cachedToken = null;
+  tokenPromise = null;
+}
+
+function isRemoteBrowserSession(): boolean {
+  if (window.electronAPI) return false;
+  const hostname = window.location.hostname.toLowerCase();
+  return hostname !== "localhost" && hostname !== "127.0.0.1" && hostname !== "::1" && hostname !== "[::1]";
+}
+
 export function loadApiToken(force = false): Promise<string | null> {
+  if (force) clearApiToken();
   if (!force && cachedToken) return Promise.resolve(cachedToken);
   if (!force && tokenPromise) return tokenPromise;
   tokenPromise = (async () => {
@@ -26,16 +44,26 @@ export function loadApiToken(force = false): Promise<string | null> {
           return t;
         }
       }
-      const res = await origFetch("/api/auth/bootstrap", { credentials: "same-origin" });
-      if (res.ok) {
-        const j = (await res.json()) as { token?: string };
-        if (j && j.token) {
-          cachedToken = j.token;
-          return j.token;
+      if (!isRemoteBrowserSession()) {
+        const res = await origFetch("/api/auth/bootstrap", { credentials: "same-origin" });
+        if (res.ok) {
+          const j = (await res.json()) as { token?: string };
+          if (j && j.token) {
+            cachedToken = j.token;
+            return j.token;
+          }
         }
       }
     } catch {
       // Server unreachable or not yet up; retried on the next request.
+    }
+
+    if (isRemoteBrowserSession() && typeof window.prompt === "function") {
+      const entered = window.prompt("Enter this IndexArc server's X-IndexArc-Token. It is kept in browser memory only for this session.");
+      if (entered?.trim()) {
+        setApiToken(entered);
+        return cachedToken;
+      }
     }
     tokenPromise = null; // allow a clean retry on the next call
     return null;
