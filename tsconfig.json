@@ -32,12 +32,17 @@
     "src",
     "server",
     "shared",
+    "e2e",
+    "scripts",
+    "bin",
     "server.ts",
     "electron-main.cjs",
     "preload.cjs",
     "vite.config.ts",
     "vitest.config.ts",
-    "vitest.setup.ts"
+    "vitest.setup.ts",
+    "vitest.bench.config.ts",
+    "playwright.config.ts"
   ],
   "exclude": ["node_modules", "dist", "dist-desktop", "dist-desktop2", "dist-desktop-release", "tmp", "data", "backups", "logs", ".desktop-sandbox"]
 }

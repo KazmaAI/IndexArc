@@ -1,3 +1,4 @@
+// @ts-check
 "use strict";
 
 // Environment for third-party child processes (Ollama installer/server, the
@@ -17,6 +18,7 @@ const SECRET_ENV_KEYS = [
   "LOCAL_OPENAI_API_KEY",
 ];
 
+/** @param {Record<string, string | undefined>} [extra] */
 function childEnv(extra) {
   const env = { ...process.env, ...(extra || {}) };
   for (const k of SECRET_ENV_KEYS) delete env[k];

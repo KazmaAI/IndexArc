@@ -16,5 +16,19 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "files": ["electron-main.cjs", "preload.cjs", "shared/verify-dist.cjs", "shared/updater.cjs"]
+  "files": [
+    "electron-main.cjs",
+    "preload.cjs",
+    "shared/arabic-spell-engine.cjs",
+    "shared/child-env.cjs",
+    "shared/cspell-engine.cjs",
+    "shared/doc-files.cjs",
+    "shared/english-spell-engine.cjs",
+    "shared/file-assoc.cjs",
+    "shared/ipc-trust.cjs",
+    "shared/languagetool.cjs",
+    "shared/spellcheck.cjs",
+    "shared/updater.cjs",
+    "shared/verify-dist.cjs"
+  ]
 }

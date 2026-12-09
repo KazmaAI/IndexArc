@@ -80,6 +80,11 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 - [x] **1.1 Native build in CI.** Build `vault-core` before test/build in every CI job; `cargo test --locked` job; `--locked` in `build-native.mjs`; `rust-toolchain.toml` pin; desktop scripts build native first.
 - [x] **1.2 Pinning and guardrails.** Dependabot for cargo/docker; pin SBOM tool + Docker images by digest; workflow `timeout-minutes` + PR concurrency.
 
+## Audit remediation — Phase 1.3/1.4 — packaged smoke and check scope
+
+- [x] **1.3 Packaged smoke + freshness.** Packaged/unpacked app smoke script wired into installer CI; `test:e2e` builds first (done in 1.1 commit); traces uploaded on flaky-pass.
+- [x] **1.4 Coverage/lint scope.** Add `shared/**` to coverage gate; extend typecheck to `e2e/`, `scripts/`, `bin/`, Playwright config, and all shipped `shared/*.cjs`.
+
 ## Decisions
 
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.

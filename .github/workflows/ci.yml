@@ -96,8 +96,8 @@ jobs:
         run: node scripts/build-native.mjs
       - name: Playwright (Electron)
         run: npm run test:e2e
-      - name: Upload trace on failure
-        if: failure()
+      - name: Upload trace/report (also on flaky-pass retries)
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-report
@@ -131,5 +131,7 @@ jobs:
           # CI has no signing identity; the artifacts remain unsigned (see
           # docs/RELEASE.md for the signing prerequisite).
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Packaged-app smoke (integrity gate + first-run window)
+        run: node scripts/test-packaged-smoke.cjs
       - name: Install → write data → reinstall → assert data survived
         run: node scripts/test-installer-preservation.cjs
