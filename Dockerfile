@@ -1,5 +1,5 @@
 # --- Stage 1: Build Phase ---
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 
 # Copy dependency manifests
@@ -14,10 +14,12 @@ RUN npm ci
 COPY . .
 
 # Build the frontend (Vite static files) and bundle the server (esbuild)
+RUN apk add --no-cache cargo build-base
+RUN npm run build:native
 RUN npm run build
 
 # --- Stage 2: Production Runtime ---
-FROM node:20-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
