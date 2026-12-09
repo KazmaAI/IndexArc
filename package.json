@@ -12,7 +12,7 @@
   },
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --external:vite --external:electron --banner:js=\"const __importMetaUrl = require('url').pathToFileURL(__filename).href;\" --define:import.meta.url=__importMetaUrl --sourcemap --outfile=dist/server.cjs && esbuild server/services/parseWorker.ts --bundle --platform=node --format=cjs --external:vite --external:electron --banner:js=\"const __importMetaUrl = require('url').pathToFileURL(__filename).href;\" --define:import.meta.url=__importMetaUrl --sourcemap --outfile=dist/parse-worker.cjs && node scripts/copy-pdf-worker.cjs && node scripts/copy-vault-core.cjs && node scripts/write-dist-manifest.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --target=node24 --format=cjs --external:vite --external:electron --external:@aws-sdk/client-s3 --banner:js=\"const __importMetaUrl = require('url').pathToFileURL(__filename).href;\" --define:import.meta.url=__importMetaUrl --sourcemap --outfile=dist/server.cjs && esbuild server/services/parseWorker.ts --bundle --platform=node --target=node24 --format=cjs --external:vite --external:electron --external:@aws-sdk/client-s3 --banner:js=\"const __importMetaUrl = require('url').pathToFileURL(__filename).href;\" --define:import.meta.url=__importMetaUrl --sourcemap --outfile=dist/parse-worker.cjs && node scripts/copy-pdf-worker.cjs && node scripts/copy-vault-core.cjs && node scripts/write-dist-manifest.cjs",
     "start": "node dist/server.cjs",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true}); try{require('fs').rmSync('dist-desktop',{recursive:true,force:true})}catch(e){}\"",
     "lint": "tsc --noEmit && tsc -p tsconfig.electron.json",
@@ -30,6 +30,16 @@
     "desktop:mac": "npm run build:native && npm run build && npm run check:dist && npm run build:cli && electron-builder --mac dmg zip --x64 --arm64 --publish never",
     "desktop:linux": "npm run build:native && npm run build && npm run check:dist && npm run build:cli && electron-builder --linux AppImage tar.gz --x64 --publish never",
     "desktop:dist": "npm run desktop:win"
+  },
+  "overrides": {
+    "tar": "^8.1.6",
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    }
+  },
+  "engines": {
+    "node": ">=24"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

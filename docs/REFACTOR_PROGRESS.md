@@ -85,6 +85,11 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 - [x] **1.3 Packaged smoke + freshness.** Packaged/unpacked app smoke script wired into installer CI; `test:e2e` builds first (done in 1.1 commit); traces uploaded on flaky-pass.
 - [x] **1.4 Coverage/lint scope.** Add `shared/**` to coverage gate; extend typecheck to `e2e/`, `scripts/`, `bin/`, Playwright config, and all shipped `shared/*.cjs`.
 
+## Audit remediation — Phase 2 — dependency security
+
+- [x] **2.1 Patch production highs.** Update DOMPurify + electron-updater within range; override ExcelJS transitive `unzipper`/`uuid` to patched versions; reach prod audit high = 0.
+- [x] **2.2 Dev audit + tooling pins.** `npm audit fix` for `cross-spawn`/`tar`/`ws`; add `engines.node`, `.nvmrc`; pin esbuild target; document `postject` pin rationale.
+
 ## Decisions
 
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.

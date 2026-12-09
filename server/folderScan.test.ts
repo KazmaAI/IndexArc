@@ -189,8 +189,11 @@ describe("parseDocument — isolated worker", () => {
       entryPoints: [path.join(process.cwd(), "server", "services", "parseWorker.ts")],
       bundle: true,
       platform: "node",
+      target: "node24",
       format: "cjs",
-      external: ["vite", "electron"],
+      // @aws-sdk/client-s3 is lazy-required only by unzipper's unused s3_v3
+      // path (see package.json build externals); ExcelJS never calls it.
+      external: ["vite", "electron", "@aws-sdk/client-s3"],
       banner: { js: "const __importMetaUrl = require('url').pathToFileURL(__filename).href;" },
       define: { "import.meta.url": "__importMetaUrl" },
       outfile: bundle,

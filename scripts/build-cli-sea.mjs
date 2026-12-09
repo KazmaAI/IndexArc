@@ -11,6 +11,9 @@
 //
 // Signing: injecting invalidates Node's own signature. Windows: the release
 // signing step signs indexarc.exe with the app (docs/CODE_SIGNING.md).
+// postject is pinned to 1.0.0-alpha.6 in package.json: it remains the latest
+// published release (no stable postject exists). It runs only at build time
+// on the release runner; the injected blob is our own CLI bundle.
 // macOS: re-signed ad hoc here; notarized builds sign it with the app.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
