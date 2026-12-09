@@ -135,8 +135,9 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
     // throttle to one frame
     if ((recomputeSpellRects as any)._raf) cancelAnimationFrame((recomputeSpellRects as any)._raf);
     (recomputeSpellRects as any)._raf = requestAnimationFrame(() => {
-      const contentRoot = editor.parentElement;
-      const origin = contentRoot?.parentElement ?? contentRoot ?? editor;
+      // The overlay is a direct child of .note-editor-frame. Measuring from
+      // the editor wrapper above it misses the toolbar height entirely.
+      const origin = editor.closest<HTMLElement>(".note-editor-frame") ?? editor;
       const next = collectMisspellRects(editor, bad, origin);
       setSpellRects(next);
     });
