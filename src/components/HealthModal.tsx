@@ -59,8 +59,6 @@ export const HealthModal: React.FC<HealthModalProps> = ({
     }
   }, [isOpen, fetchHealth]);
 
-  if (!isOpen) return null;
-
   const overall = report?.overall ?? "attention";
   const overallColor =
     overall === "healthy" ? "var(--emerald)" : overall === "degraded" ? "var(--amber)" : "var(--danger)";
@@ -82,6 +80,8 @@ export const HealthModal: React.FC<HealthModalProps> = ({
       /* the health view itself still works */
     }
   }, []);
+
+  if (!isOpen) return null;
 
   const copyDiagnostics = async () => {
     try {
