@@ -114,7 +114,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
             className="p-1.5 rounded-lg transition-all hover:opacity-100 opacity-70 disabled:opacity-30 disabled:cursor-not-allowed"
             style={{ color: "var(--text-dim)" }}
             title={t("scratchpad_undo")}
-          >
+           aria-label={t("scratchpad_undo")}>
             <Undo className="w-3.5 h-3.5" />
           </button>
           <button
@@ -124,17 +124,17 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
             className="p-1.5 rounded-lg transition-all hover:opacity-100 opacity-70 disabled:opacity-30 disabled:cursor-not-allowed"
             style={{ color: "var(--text-dim)" }}
             title={t("scratchpad_redo")}
-          >
+           aria-label={t("scratchpad_redo")}>
             <Redo className="w-3.5 h-3.5" />
           </button>
 
           <div className="w-px h-4 mx-0.5" style={{ background: "var(--border)" }} />
 
-          <button type="button" onClick={() => tiptap?.chain().focus().toggleHeading({ level: 1 }).run()} className="px-1.5 py-1 rounded-lg text-[11px] font-semibold" style={{ color: tiptap?.isActive("heading", { level: 1 }) ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("heading", { level: 1 }) ? "var(--accent-bg)" : "transparent" }} title="H1"><Heading1 className="w-3.5 h-3.5" /></button>
-          <button type="button" onClick={() => tiptap?.chain().focus().toggleHeading({ level: 2 }).run()} className="px-1.5 py-1 rounded-lg text-[11px] font-semibold" style={{ color: tiptap?.isActive("heading", { level: 2 }) ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("heading", { level: 2 }) ? "var(--accent-bg)" : "transparent" }} title="H2"><Heading2 className="w-3.5 h-3.5" /></button>
-          <button type="button" onClick={() => tiptap?.chain().focus().toggleBulletList().run()} className="p-1.5 rounded-lg" style={{ color: tiptap?.isActive("bulletList") ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("bulletList") ? "var(--accent-bg)" : "transparent" }} title={t("slash_bullet_list")}><List className="w-3.5 h-3.5" /></button>
-          <button type="button" onClick={() => tiptap?.chain().focus().toggleOrderedList().run()} className="p-1.5 rounded-lg" style={{ color: tiptap?.isActive("orderedList") ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("orderedList") ? "var(--accent-bg)" : "transparent" }} title="1."><ListOrdered className="w-3.5 h-3.5" /></button>
-          <button type="button" onClick={() => tiptap?.chain().focus().toggleBlockquote().run()} className="p-1.5 rounded-lg" style={{ color: tiptap?.isActive("blockquote") ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("blockquote") ? "var(--accent-bg)" : "transparent" }} title={t("slash_quote")}><Quote className="w-3.5 h-3.5" /></button>
+          <button type="button" onClick={() => tiptap?.chain().focus().toggleHeading({ level: 1 }).run()} className="px-1.5 py-1 rounded-lg text-[11px] font-semibold" style={{ color: tiptap?.isActive("heading", { level: 1 }) ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("heading", { level: 1 }) ? "var(--accent-bg)" : "transparent" }} title="H1" aria-label={"H1"}><Heading1 className="w-3.5 h-3.5" /></button>
+          <button type="button" onClick={() => tiptap?.chain().focus().toggleHeading({ level: 2 }).run()} className="px-1.5 py-1 rounded-lg text-[11px] font-semibold" style={{ color: tiptap?.isActive("heading", { level: 2 }) ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("heading", { level: 2 }) ? "var(--accent-bg)" : "transparent" }} title="H2" aria-label={"H2"}><Heading2 className="w-3.5 h-3.5" /></button>
+          <button type="button" onClick={() => tiptap?.chain().focus().toggleBulletList().run()} className="p-1.5 rounded-lg" style={{ color: tiptap?.isActive("bulletList") ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("bulletList") ? "var(--accent-bg)" : "transparent" }} title={t("slash_bullet_list")} aria-label={t("slash_bullet_list")}><List className="w-3.5 h-3.5" /></button>
+          <button type="button" onClick={() => tiptap?.chain().focus().toggleOrderedList().run()} className="p-1.5 rounded-lg" style={{ color: tiptap?.isActive("orderedList") ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("orderedList") ? "var(--accent-bg)" : "transparent" }} title="1." aria-label={"1."}><ListOrdered className="w-3.5 h-3.5" /></button>
+          <button type="button" onClick={() => tiptap?.chain().focus().toggleBlockquote().run()} className="p-1.5 rounded-lg" style={{ color: tiptap?.isActive("blockquote") ? "var(--accent-bright)" : "var(--text-dim)", background: tiptap?.isActive("blockquote") ? "var(--accent-bg)" : "transparent" }} title={t("slash_quote")} aria-label={t("slash_quote")}><Quote className="w-3.5 h-3.5" /></button>
 
           <div className="w-px h-4 mx-0.5" style={{ background: "var(--border)" }} />
 
@@ -146,7 +146,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
             className="p-1.5 rounded-lg transition-all hover:opacity-100 opacity-70"
             style={{ color: "var(--text-dim)" }}
             title={t("scratchpad_bold")}
-          >
+           aria-label={t("scratchpad_bold")}>
             <Bold className="w-3.5 h-3.5" />
           </button>
           <button
@@ -156,7 +156,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
             className="p-1.5 rounded-lg transition-all hover:opacity-100 opacity-70"
             style={{ color: "var(--text-dim)" }}
             title={t("scratchpad_italic")}
-          >
+           aria-label={t("scratchpad_italic")}>
             <Italic className="w-3.5 h-3.5" />
           </button>
           <button
@@ -166,7 +166,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
             className="p-1.5 rounded-lg transition-all hover:opacity-100 opacity-70"
             style={{ color: "var(--text-dim)" }}
             title={t("scratchpad_underline")}
-          >
+           aria-label={t("scratchpad_underline")}>
             <Underline className="w-3.5 h-3.5" />
           </button>
 
@@ -182,7 +182,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
                 className="p-1.5 rounded-l-lg transition-all hover:opacity-100 opacity-70"
                 style={{ color: "var(--text-dim)" }}
                 title={t("scratchpad_text_color")}
-              >
+               aria-label={t("scratchpad_text_color")}>
                 <Palette className="w-3.5 h-3.5" />
                 <span
                   className="absolute bottom-0.5 left-2 w-2 h-0.5 rounded-full"
@@ -217,6 +217,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
                       borderColor: textColor === c.hex ? "var(--accent-bright)" : "transparent",
                     }}
                     title={t(c.key as Parameters<typeof getTranslation>[1])}
+                    aria-label={t(c.key as Parameters<typeof getTranslation>[1])}
                   />
                 ))}
               </div>
@@ -233,7 +234,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
                 className="p-1.5 rounded-l-lg transition-all hover:opacity-100 opacity-70"
                 style={{ color: "var(--text-dim)" }}
                 title={t("scratchpad_highlight")}
-              >
+               aria-label={t("scratchpad_highlight")}>
                 <Highlighter className="w-3.5 h-3.5" />
                 <span
                   className="absolute bottom-0.5 left-2 w-2 h-0.5 rounded-full"
@@ -268,6 +269,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
                       borderColor: highlightColor === c.hex ? "var(--accent-bright)" : "transparent",
                     }}
                     title={t(c.key as Parameters<typeof getTranslation>[1])}
+                    aria-label={t(c.key as Parameters<typeof getTranslation>[1])}
                   />
                 ))}
               </div>
@@ -284,7 +286,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
             className="p-1.5 rounded-lg transition-all hover:opacity-100 opacity-70"
             style={{ color: "var(--text-dim)" }}
             title={t("scratchpad_clear_format")}
-          >
+           aria-label={t("scratchpad_clear_format")}>
             <Eraser className="w-3.5 h-3.5" />
           </button>
 
@@ -301,7 +303,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
               border: pastePlain ? "1px solid var(--border-glow)" : "1px solid transparent",
             }}
             title={pastePlain ? t("paste_plain_on") : t("paste_plain_off")}
-          >
+           aria-label={pastePlain ? t("paste_plain_on") : t("paste_plain_off")}>
             <ClipboardPaste className="w-3.5 h-3.5" />
           </button>
         </div>

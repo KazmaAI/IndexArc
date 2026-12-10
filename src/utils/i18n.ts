@@ -476,6 +476,13 @@ export interface TranslationDict {
   scratchpad_rewriting: string;
   scratchpad_rephrased: string;
   scratchpad_ai_stale: string;
+  vault_copy_unreachable: string;
+  vault_copy_locked: string;
+  vault_copy_duplicate: string;
+  vault_copy_missing: string;
+  vault_copy_failed: string;
+  vault_copy_clipboard_failed: string;
+  vault_copy_copied: string;
   scratchpad_conflict_msg: string;
   scratchpad_conflict_load: string;
   scratchpad_conflict_keep: string;
@@ -1430,6 +1437,13 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     scratchpad_rewriting: "Rephrasing…",
     scratchpad_rephrased: "Rephrased",
     scratchpad_ai_stale: "Note changed while AI was running — result not applied",
+    vault_copy_unreachable: "Could not reach IndexArc; no secret copied.",
+    vault_copy_locked: "Vault is locked. Unlock IndexArc to copy this secret.",
+    vault_copy_duplicate: "Duplicate key name \"{{key}}\". Rename duplicates or disambiguate; no secret copied.",
+    vault_copy_missing: "No matching secret named \"{{key}}\"; no secret copied.",
+    vault_copy_failed: "Could not resolve secret; no secret copied.",
+    vault_copy_clipboard_failed: "Clipboard copy failed; no secret copied.",
+    vault_copy_copied: "Copied {{key}}; clipboard auto-clear uses your setting.",
     scratchpad_conflict_msg: "These notes were changed in another window. Whose version should win?",
     scratchpad_conflict_load: "Load saved version",
     scratchpad_conflict_keep: "Keep mine",
@@ -2382,6 +2396,13 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     scratchpad_rewriting: "جاري إعادة الصياغة…",
     scratchpad_rephrased: "تمت إعادة الصياغة",
     scratchpad_ai_stale: "تغيّرت الملاحظة أثناء تشغيل الذكاء الاصطناعي — لم تُطبّق النتيجة",
+    vault_copy_unreachable: "تعذّر الوصول إلى IndexArc؛ لم يُنسخ أي سر.",
+    vault_copy_locked: "الخزنة مقفلة. افتح IndexArc لنسخ هذا السر.",
+    vault_copy_duplicate: "اسم مفتاح مكرر \"{{key}}\". أعِد تسمية المكررات أو وضّح الاسم؛ لم يُنسخ أي سر.",
+    vault_copy_missing: "لا يوجد سر مطابق باسم \"{{key}}\"؛ لم يُنسخ أي سر.",
+    vault_copy_failed: "تعذّر حلّ السر؛ لم يُنسخ أي سر.",
+    vault_copy_clipboard_failed: "فشل النسخ إلى الحافظة؛ لم يُنسخ أي سر.",
+    vault_copy_copied: "تم نسخ {{key}}؛ المسح التلقائي للحافظة يستخدم إعدادك.",
     scratchpad_conflict_msg: "تم تعديل هذه الملاحظات في نافذة أخرى. أي إصدار تريد الاحتفاظ به؟",
     scratchpad_conflict_load: "تحميل النسخة المحفوظة",
     scratchpad_conflict_keep: "الاحتفاظ بنسختي",

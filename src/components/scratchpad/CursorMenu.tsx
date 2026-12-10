@@ -22,7 +22,7 @@ export function placeMenu(x: number, y: number, w: number, h: number, vw: number
  * and it is measured after every size change (for example when suggestions
  * load) so it never runs off the window.
  */
-export function CursorMenu({ x, y, className, style, children }: { x: number; y: number; className?: string; style?: CSSProperties; children: ReactNode }) {
+export function CursorMenu({ x, y, className, style, children, onClose }: { x: number; y: number; className?: string; style?: CSSProperties; children: ReactNode; onClose?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
@@ -34,11 +34,20 @@ export function CursorMenu({ x, y, className, style, children }: { x: number; y:
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
     ro?.observe(el);
     window.addEventListener("resize", place);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose?.();
+    };
+    if (onClose) window.addEventListener("keydown", onKey);
+    // Focus the first item so keyboard users land inside the menu.
+    requestAnimationFrame(() => {
+      el.querySelector<HTMLElement>('[role="menuitem"], button')?.focus();
+    });
     return () => {
       ro?.disconnect();
       window.removeEventListener("resize", place);
+      window.removeEventListener("keydown", onKey);
     };
-  }, [x, y]);
+  }, [x, y, onClose]);
 
   return createPortal(
     <div

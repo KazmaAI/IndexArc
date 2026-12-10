@@ -107,7 +107,7 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 - [x] **4.4 Wikilink popup + code blocks.** Popup CSS/clamp/close; CM history/keymap + caret preservation; vault pill focus stability.
 - [x] **4.5 Remote token prompt UX.** Prompt-once latch, deduped force refresh, masked dialog or documented prompt fallback.
 - [x] **4.6 Render/performance chain.** Stable EditorPanel props, cached plain text, debounced backlinks, segmenter reuse, spell overlay scroll behavior.
-- [-] **4.7 Accessibility/i18n.** Keyboard tabs/menus, aria-labels, menuitem roles, alert toast, hardcoded-string i18n sweep.
+- [x] **4.7 Accessibility/i18n.** Keyboard tabs/menus, aria-labels, menuitem roles, alert toast, hardcoded-string i18n sweep.
 
 ## Decisions
 

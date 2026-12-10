@@ -43,17 +43,19 @@ import { keyNameFromFragment } from "../../shared/apps";
 // Re-exported: these used to live here.
 export { type NoteRevision, getNoteRevisions, saveNoteRevision, smartFormatParagraphs };
 
-export async function copyVaultReference(keyName: string, onStatus: (msg: string) => void): Promise<void> {
+export async function copyVaultReference(keyName: string, onStatus: (msg: string) => void, settings?: Settings | null): Promise<void> {
+  const tr = (key: Parameters<typeof getTranslation>[1]) => getTranslation(settings ?? null, key);
+  const withKey = (key: Parameters<typeof getTranslation>[1]) => tr(key).replace("{{key}}", keyName);
   let response: Response;
   try { response = await fetch(`/api/cli/secret?name=${encodeURIComponent(keyName)}`); }
-  catch { onStatus("Could not reach IndexArc; no secret copied."); return; }
+  catch { onStatus(tr("vault_copy_unreachable")); return; }
   const data = await response.json().catch(() => ({})) as { value?: string; error?: string; candidates?: { id: string; name: string }[] };
-  if (response.status === 423) { onStatus("Vault is locked. Unlock IndexArc to copy this secret."); return; }
-  if (response.status === 409) { onStatus(`Duplicate key name "${keyName}". Rename duplicates or disambiguate; no secret copied.`); return; }
-  if (response.status === 404) { onStatus(`No matching secret named "${keyName}"; no secret copied.`); return; }
-  if (!response.ok || typeof data.value !== "string") { onStatus("Could not resolve secret; no secret copied."); return; }
-  if (!(await copyTextToClipboard(data.value, { sensitive: true }))) { onStatus("Clipboard copy failed; no secret copied."); return; }
-  onStatus(`Copied ${keyName}; clipboard auto-clear uses your setting.`);
+  if (response.status === 423) { onStatus(tr("vault_copy_locked")); return; }
+  if (response.status === 409) { onStatus(withKey("vault_copy_duplicate")); return; }
+  if (response.status === 404) { onStatus(withKey("vault_copy_missing")); return; }
+  if (!response.ok || typeof data.value !== "string") { onStatus(tr("vault_copy_failed")); return; }
+  if (!(await copyTextToClipboard(data.value, { sensitive: true }))) { onStatus(tr("vault_copy_clipboard_failed")); return; }
+  onStatus(withKey("vault_copy_copied"));
 }
 
 let lastShow: string = SHOW_ALL;
@@ -73,9 +75,11 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   const [detections, setDetections] = useState<Record<string, Detection>>({});
   const [busy, setBusy] = useState<Record<string, Busy>>({});
   const [statusMsg, setStatusMsg] = useState("");
+  const statusTimerRef = useRef<number | undefined>(undefined);
   const setStatus = useCallback((msg: string) => {
     setStatusMsg(msg);
-    if (msg) setTimeout(() => setStatusMsg(""), 3200);
+    if (statusTimerRef.current) window.clearTimeout(statusTimerRef.current);
+    if (msg) statusTimerRef.current = window.setTimeout(() => setStatusMsg(""), 3200);
   }, []);
   const [copied, setCopied] = useState(false);
   const [style, setStyle] = useState<RewriteStyle>("professional");
@@ -178,7 +182,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   const { tiptap } = useScratchEditor({
     activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded,
     onOpenWikilink: (title) => openWikilinkRef.current(title),
-    onCopyVaultReference: (keyName) => copyVaultReference(keyName, setStatus),
+    onCopyVaultReference: (keyName) => copyVaultReference(keyName, setStatus, settings),
     // Ghost predictions: fired from onUpdate (see useScratchEditor). The
     // hook cancels any in-flight request, checks protected/enabled state,
     // and debounces 220ms before calling /api/autocomplete.
@@ -362,8 +366,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
         tiptap.commands.setContent(restored, { emitUpdate: true });
         tiptap.chain().focus().run();
       } catch {}
-      setStatusMsg(t("scratchpad_paragraphs_restored"));
-      setTimeout(() => setStatusMsg(""), 3000);
+      setStatus(t("scratchpad_paragraphs_restored"));
     }
   }, [tiptap, activeId, recordSnapshot, settings]);
 
@@ -680,6 +683,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       {/* Accidental Clear / Undo Alert Toast */}
       {clearedAlert && (
         <div
+          role="alert"
           className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl animate-bounce"
           style={{
             background: "#27272a",
@@ -705,6 +709,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
             type="button"
             onClick={() => setClearedAlert(null)}
             className="p-1 text-neutral-400 hover:text-white cursor-pointer"
+            aria-label={t("close_btn")}
           >
             <X className="w-3.5 h-3.5" />
           </button>

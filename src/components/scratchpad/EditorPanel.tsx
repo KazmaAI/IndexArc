@@ -92,6 +92,7 @@ export interface EditorPanelProps {
 }
 
 export function EditorPanel() {
+  const [selectionEmpty, setSelectionEmpty] = React.useState(true);
   const surface = useDocumentSurfaceStore((s) => s.data);
   const ui = useWorkspaceUiStore((s) => s.data);
   const trust = useVaultTrustStore((s) => s.data);
@@ -104,6 +105,18 @@ export function EditorPanel() {
     return fromHtml.length ? fromHtml : extractCopyBlocks(htmlToPlainText(html));
   }, [ready?.active?.content]);
   const editorWrapRef = useRef<HTMLDivElement>(null);
+  const tiptapInstance = ready?.tiptap;
+  React.useEffect(() => {
+    if (!tiptapInstance || tiptapInstance.isDestroyed) return;
+    const sync = () => setSelectionEmpty(tiptapInstance.state.selection.empty);
+    sync();
+    tiptapInstance.on("selectionUpdate", sync);
+    tiptapInstance.on("update", sync);
+    return () => {
+      tiptapInstance.off("selectionUpdate", sync);
+      tiptapInstance.off("update", sync);
+    };
+  }, [tiptapInstance]);
   if (!ready) return null;
   const {
     active, appPicker, handleSaveToApp, activeCharCount, activeId, activeIsPinned, activeIsProtected,
@@ -248,7 +261,7 @@ export function EditorPanel() {
               >
                 <EditorContent editor={tiptap} className="note-editor-wrap" />
                 <BlockCopyButtons key={activeId} contentRef={editorWrapRef} innerSelector=".ProseMirror" mode="fixed" t={t} />
-                {tiptap && !tiptap.state.selection.empty && (
+                {tiptap && !selectionEmpty && (
                   <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 flex items-center gap-0.5 p-1 rounded-full" style={{ background: "var(--bg-surface-solid)", border: "1px solid var(--border-glow)", boxShadow: "0 8px 24px rgba(0,0,0,0.22)" }}>
                     <button type="button" onClick={() => tiptap.chain().focus().toggleBold().run()} className="p-1.5 rounded-full" style={{ background: tiptap.isActive("bold") ? "var(--accent)" : "transparent", color: tiptap.isActive("bold") ? "#fff" : "var(--text-muted)" }} title={t("scratchpad_bold")}><Bold className="w-3.5 h-3.5" /></button>
                     <button type="button" onClick={() => tiptap.chain().focus().toggleItalic().run()} className="p-1.5 rounded-full" style={{ background: tiptap.isActive("italic") ? "var(--accent)" : "transparent", color: tiptap.isActive("italic") ? "#fff" : "var(--text-muted)" }} title={t("scratchpad_italic")}><Italic className="w-3.5 h-3.5" /></button>
@@ -355,6 +368,7 @@ export function EditorPanel() {
               <CursorMenu
                 x={contextMenu.x}
                 y={contextMenu.y}
+                onClose={() => setContextMenu(null)}
                 className="z-50 rounded-xl shadow-2xl p-2 w-64 space-y-1 text-xs backdrop-blur-md animate-in fade-in zoom-in-95"
                 style={{
                   background: "var(--bg-surface)",
@@ -377,6 +391,7 @@ export function EditorPanel() {
                     {contextMenu.suggestions.map((s) => (
                       <button
                         key={s}
+                        role="menuitem"
                         onClick={() => handleApplySuggestion(s)}
                         className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-accent-bg hover:text-accent-bright font-medium transition-colors flex items-center gap-1.5"
                       >
@@ -391,6 +406,7 @@ export function EditorPanel() {
 
                 <div className="border-t border-border pt-1 space-y-0.5">
                   <button
+                    role="menuitem"
                     onClick={() => handleAddToDictionary(contextMenu.word)}
                     className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-surface-highlight hover:text-emerald font-medium transition-colors flex items-center gap-1.5"
                   >
@@ -399,6 +415,7 @@ export function EditorPanel() {
                   </button>
 
                   <button
+                    role="menuitem"
                     onClick={() => handleIgnoreWord(contextMenu.word)}
                     className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-surface-highlight hover:text-muted font-medium transition-colors flex items-center gap-1.5"
                   >

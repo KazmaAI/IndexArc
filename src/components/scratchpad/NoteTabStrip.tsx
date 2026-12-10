@@ -32,7 +32,7 @@ export function NoteTabStrip({ activeId, addTab, archiveTab, closeTab, commitRen
   return (
     <>
       {/* Internal tabs — unified pill strip */}
-      <div className="scratchpad-tab-strip flex items-center gap-1.5 flex-wrap">
+      <div className="scratchpad-tab-strip flex items-center gap-1.5 flex-wrap" role="tablist" aria-label={t("scratchpad_tabs" as any) || "Notes"}>
         {filter && (
           <>
             {filter}
@@ -51,8 +51,30 @@ export function NoteTabStrip({ activeId, addTab, archiveTab, closeTab, commitRen
           return (
             <div
               key={tab.id}
+              role="tab"
+              aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
               draggable
               onClick={() => setActiveId(tab.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setActiveId(tab.id);
+                } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  const visible = tabs.filter((x) => !x.archived);
+                  const idx = visible.findIndex((x) => x.id === tab.id);
+                  if (idx < 0) return;
+                  const delta = e.key === "ArrowRight" ? 1 : -1;
+                  const nextTab = visible[(idx + delta + visible.length) % visible.length];
+                  if (nextTab) {
+                    setActiveId(nextTab.id);
+                    requestAnimationFrame(() => {
+                      document.querySelector<HTMLElement>(`.scratchpad-tab[data-tab-id="${nextTab.id}"]`)?.focus();
+                    });
+                  }
+                }
+              }}
               onDragStart={(e) => {
                 setDragId(tab.id);
                 e.dataTransfer.effectAllowed = "move";
@@ -79,6 +101,7 @@ export function NoteTabStrip({ activeId, addTab, archiveTab, closeTab, commitRen
               }}
 className="scratchpad-tab group cursor-pointer"
                data-active={isActive}
+               data-tab-id={tab.id}
                style={{
                  opacity: dragId === tab.id ? 0.5 : 1,
                  transform: overId === tab.id ? "translateY(-1px)" : undefined,
@@ -153,6 +176,7 @@ className="scratchpad-tab group cursor-pointer"
           className="flex h-8 w-8 items-center justify-center rounded-lg text-sm font-medium transition-all flex-shrink-0"
           style={{ color: "var(--text-muted)", border: "1px dashed var(--border)" }}
           title={t("scratchpad_add")}
+          aria-label={t("scratchpad_add")}
         >
           <Plus className="w-3.5 h-3.5" />
         </button>
