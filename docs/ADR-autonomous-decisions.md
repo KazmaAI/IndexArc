@@ -33,3 +33,10 @@ Decisions made while executing `docs/INDEXARC_MASTER_PLAN.md` without stopping f
 - Rationale: CI `macos-latest` runners are Apple Silicon; `scripts/build-native.mjs` builds `vault-core.node` for the host arch only, and `desktop:mac` packages `--x64 --arm64` — so the x64 artifact silently ships an arm64 native addon that Intel Macs cannot load. There are no signing/notarization credentials in this environment to do the job properly.
 - Mitigation shipped now: README states the limitation explicitly ("use the Docker/web build on macOS"), and the workflow matrix carries the same warning at the macOS entry so a future maintainer sees it before touching the job.
 - Revisit trigger: funded signing identity + per-arch addon builds in CI (one runner per arch), then re-enable with a packaged-smoke test per arch.
+
+## 2026-12-10 — ExcelJS dependency strategy (audit Phase 2.3)
+
+- Decision: **keep `exceljs@4.4` and pin its vulnerable transitives via npm overrides** (`unzipper@^0.12.5`, `uuid@^11.1.1`; plus `tar@^8.1.6` for the dev chain) instead of a blind major upgrade or a reader rewrite.
+- Reachability: the app only calls `workbook.xlsx.load(buffer)` — unzipper's Zip-Slip write-to-disk APIs are not reachable from buffer loads... and parsing now runs in the isolated parse worker (folder scan + Files window) with declared+streamed-actual zip budgets before ExcelJS ever sees the bytes (audit 8.1/8.2).
+- The lazy `@aws-sdk/client-s3` require inside unzipper's unused `s3_v3` path is externalized in the esbuild bundles (see `package.json` build externals) — it is never loaded at runtime.
+- Production audit after overrides: 0 high/critical (Phase 11 proof). Revisit if ExcelJS publishes a patched major or a maintained successor with a compatible buffer API.

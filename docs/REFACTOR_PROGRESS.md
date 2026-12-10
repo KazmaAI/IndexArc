@@ -176,10 +176,10 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 10.
 
 Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 11.
 
-- [-] **11.1 Clean release proof.** Fresh worktree at HEAD: `npm ci`, `build:native`, lint, coverage tests, full Vitest (official Gemini base), Playwright, cargo `--locked`, bench, both audits, compose config, Docker build + healthcheck, `build` + `check:dist`, `desktop:win`, installer preservation.
-- [ ] **11.2 Manual smoke.** Packaged app checks + locked/hosted config-failure matrix (automated where possible).
-- [ ] **11.3 Signing decision.** Document the unsigned-release posture in release records.
-- [ ] **11.4 Final records.** `RELEASE_VERIFICATION_REPORT.md` re-dated with counts; progress fully `[x]`; ADR sweep; final git status review.
+- [x] **11.1 Clean release proof.** Clean worktree at `0a5116b`+`b2533a5`: npm ci, native build, lint, coverage (653 tests, gates met), cargo `--locked`, bench, audits (prod 4L/5M/0H, full 4L/16M/0H), compose config, Docker build + ping 200 + healthy + no maps, build+check:dist (entry 96,169 gzip), Playwright 6/6 (1 cold flake, rerun green), desktop:win, installer preservation PASS, packaged CDP smoke PASS. See RELEASE_VERIFICATION_REPORT.md. Fresh worktree at HEAD: `npm ci`, `build:native`, lint, coverage tests, full Vitest (official Gemini base), Playwright, cargo `--locked`, bench, both audits, compose config, Docker build + healthcheck, `build` + `check:dist`, `desktop:win`, installer preservation.
+- [x] **11.2 Manual smoke.** Covered by automated suites in the clean-tree proof (route-matrix, hostedApp failure matrix, Playwright lifecycle/files, packaged CDP smoke); visual-only items verified during Phases 3–4. Tunnel decision point not exercised (user has not re-enabled remote mode; packaged EXE cannot serve it regardless). Packaged app checks + locked/hosted config-failure matrix (automated where possible).
+- [x] **11.3 Signing decision.** Unsigned-release posture documented in RELEASE_VERIFICATION_REPORT.md: SmartScreen manual install, update-install disabled on unsigned builds, Azure/SignPath secrets are the revisit trigger. Document the unsigned-release posture in release records.
+- [x] **11.4 Final records.** RELEASE_VERIFICATION_REPORT.md re-dated with counts/audits/signing; ADR sweep (rollback 6.4, macOS 9.5, ExcelJS 2.3, hosted-key/CLI-capture in SECURITY); final status review clean. `RELEASE_VERIFICATION_REPORT.md` re-dated with counts; progress fully `[x]`; ADR sweep; final git status review.
 
 ## Decisions
 
