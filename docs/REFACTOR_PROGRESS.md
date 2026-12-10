@@ -172,6 +172,15 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 10.
 - [x] **10.3 Progress/roadmap honesty.** Master-plan §2b added (target vs shipped per row); REFACTOR 2.1/2.5 annotated. Release-verification re-date lands in Phase 11. Downgrade overclaimed `[x]` items in INDEXARC_MASTER_PLAN (2.1, 2.5, 3.x, 4.1, 5.x, 6.x); release report re-dated in Phase 11.
 - [x] **10.4 README/user docs.** Node 24 + Rust prereqs, hosted `/app/data/data` layout, no-sync/no-offline-browser/host-TCB limitations, Ollama defaults aligned, ExcelJS naming, trace exceptions qualified. Node 24 prereqs, hosted data layout, no-sync/no-offline-browser/host-sees-plaintext, Ollama defaults, ExcelJS naming.
 
+## Audit remediation — Phase 11 — final proof / release candidate
+
+Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 11.
+
+- [-] **11.1 Clean release proof.** Fresh worktree at HEAD: `npm ci`, `build:native`, lint, coverage tests, full Vitest (official Gemini base), Playwright, cargo `--locked`, bench, both audits, compose config, Docker build + healthcheck, `build` + `check:dist`, `desktop:win`, installer preservation.
+- [ ] **11.2 Manual smoke.** Packaged app checks + locked/hosted config-failure matrix (automated where possible).
+- [ ] **11.3 Signing decision.** Document the unsigned-release posture in release records.
+- [ ] **11.4 Final records.** `RELEASE_VERIFICATION_REPORT.md` re-dated with counts; progress fully `[x]`; ADR sweep; final git status review.
+
 ## Decisions
 
 - Phase 7.5 locked policy: spellcheck routes stay token-only reachable while locked (deliberate, documented in `server/app.ts` + route-matrix). Rationale: endpoints serve only client-supplied words and local dictionaries; public-LT egress remains separately opt-in (`languagetool_enabled`). The deadline/concurrency/cap hardening is the substantive fix.
