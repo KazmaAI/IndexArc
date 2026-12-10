@@ -78,9 +78,16 @@ export function useScratchpadSync({ initial, serverLoaded, setActiveId, setArchi
             }
           }
           // "Open in Scratchpad" from the Applications page picks the note.
+          // Otherwise keep whatever tab the user is already on (they may have
+          // typed/created a tab during the load) — only fall back to the
+          // first server tab when the current selection is gone.
           const focus = peekFocusNote();
           clearFocusNote();
-          setActiveId(focus && serverTabs.some((x) => x.id === focus) ? focus : serverTabs[0].id);
+          setActiveId((prev) => {
+            if (focus && merged.some((x) => x.id === focus)) return focus;
+            if (prev && merged.some((x) => x.id === prev)) return prev;
+            return merged[0].id;
+          });
           dropLegacyLocalTabs();
         } else {
           // First run on this vault: migrate existing localStorage tabs up so
