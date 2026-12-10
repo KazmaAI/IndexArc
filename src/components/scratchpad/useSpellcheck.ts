@@ -21,18 +21,23 @@ export interface UseSpellcheckArgs {
 
 // Live bilingual spellcheck: worker tokenizing, underline rects, and the suggestion menu.
 // Moved verbatim from ScratchpadTab (R3.4); the component wires the inputs.
+export interface SpellContextMenu {
+  x: number;
+  y: number;
+  word: string;
+  range: Range | null;
+  /** ProseMirror positions captured at right-click; verified before apply. */
+  from: number | null;
+  to: number | null;
+  suggestions: string[];
+  loading: boolean;
+}
+
 export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete }: UseSpellcheckArgs) {
   const [misspelledWords, setMisspelledWords] = useState<Set<string>>(new Set());
   const [spellRects, setSpellRects] = useState<SpellRect[]>([]);
   const [ignoredWords, setIgnoredWords] = useState<Set<string>>(new Set());
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    word: string;
-    range: Range | null;
-    suggestions: string[];
-    loading: boolean;
-  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<SpellContextMenu | null>(null);
   const spellWorkerRef = useRef<Worker | null>(null);
   const misspelledRef = useRef(misspelledWords);
   misspelledRef.current = misspelledWords;
@@ -150,6 +155,19 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
     return () => window.removeEventListener("click", handleClick);
   }, []);
 
+  // Close the suggestion menu when the text under it changes — a stale
+  // captured range must never be applied after further typing.
+  useEffect(() => {
+    if (!tiptap || tiptap.isDestroyed) return;
+    const close = () => setContextMenu((prev) => (prev ? null : prev));
+    tiptap.on("update", close);
+    tiptap.on("selectionUpdate", close);
+    return () => {
+      tiptap.off("update", close);
+      tiptap.off("selectionUpdate", close);
+    };
+  }, [tiptap]);
+
   const onContextMenu = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -169,12 +187,26 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
 
     e.preventDefault();
 
+    // Capture ProseMirror positions now; the DOM range alone goes stale
+    // when the doc changes under an open menu.
+    let from: number | null = null;
+    let to: number | null = null;
+    const view = tiptap && !tiptap.isDestroyed ? tiptap.view : null;
+    if (view && range.startContainer && view.dom.contains(range.startContainer)) {
+      try {
+        from = view.posAtDOM(range.startContainer, range.startOffset);
+        to = view.posAtDOM(range.endContainer, range.endOffset);
+      } catch { /* fall back to DOM range mapping at apply time */ }
+    }
+
     // 1. Open context menu INSTANTLY at 0ms
     setContextMenu({
       x: e.clientX,
       y: e.clientY,
       word: clean,
       range,
+      from,
+      to,
       suggestions: [],
       loading: true,
     });
@@ -229,8 +261,12 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
     if (!view || !range.startContainer || !view.dom.contains(range.startContainer)) return;
     try {
       view.focus();
-      const from = view.posAtDOM(range.startContainer, range.startOffset);
-      const to = view.posAtDOM(range.endContainer, range.endOffset);
+      const from = contextMenu.from ?? view.posAtDOM(range.startContainer, range.startOffset);
+      const to = contextMenu.to ?? view.posAtDOM(range.endContainer, range.endOffset);
+      // Verify the captured span still holds the captured word. If the doc
+      // changed under the open menu, refuse instead of replacing wrong text.
+      const current = view.state.doc.textBetween(from, to);
+      if (current !== contextMenu.word) return;
       // insertText only MAPS the existing selection through the step — with the
       // caret resting elsewhere (e.g. end of the note) it stayed there and the
       // caret visibly jumped a few lines down. Place it right after the fix.

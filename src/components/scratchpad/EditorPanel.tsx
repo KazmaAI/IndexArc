@@ -19,6 +19,7 @@ import { useDocumentSurfaceStore, useVaultTrustStore, useWorkspaceUiStore } from
 import { VaultDocumentSurface } from "../surface/VaultDocumentSurface";
 import { BacklinksPanel } from "../surface/BacklinksPanel";
 import { getPrefixBeforeCaret } from "./usePredictions";
+import type { SpellContextMenu } from "./useSpellcheck";
 import { normalizeTitle } from "../surface/wikilinks";
 import { htmlToMarkdown } from "../../lib/noteMarkdown";
 
@@ -39,7 +40,7 @@ export interface EditorPanelProps {
   bidiMode: NoteBidiMode;
   canScrollDown: boolean;
   canScrollUp: boolean;
-  contextMenu: { x: number; y: number; word: string; range: Range | null; suggestions: string[]; loading: boolean; } | null;
+  contextMenu: SpellContextMenu | null;
   copied: boolean;
   detectedDir: "ltr" | "rtl";
   enablePredictions: boolean;
@@ -67,7 +68,7 @@ export interface EditorPanelProps {
   rephraseUndo: Record<string, string[]>;
   scrollEditor: (direction: "top" | "bottom") => void;
   setContent: (id: string, content: string) => void;
-  setContextMenu: Dispatch<SetStateAction<{ x: number; y: number; word: string; range: Range | null; suggestions: string[]; loading: boolean; } | null>>;
+  setContextMenu: Dispatch<SetStateAction<SpellContextMenu | null>>;
   setGhostCompletion: Dispatch<SetStateAction<string>>;
   setProtectConfirmInput: Dispatch<SetStateAction<string>>;
   setProtectError: Dispatch<SetStateAction<string>>;
