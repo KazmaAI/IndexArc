@@ -79,6 +79,8 @@ Download the latest release from GitHub or use the pre-built executables:
 | **Portable Build** | `dist-desktop/IndexArc-Portable-2.1.0.exe` | Zero installation. Double-click to run directly from USB or any folder. |
 | **Setup Installer** | `dist-desktop/IndexArc-Setup-2.1.0.exe` | Standard Windows installer with Start Menu & Desktop shortcuts. |
 
+> **macOS status (audit 9.5):** macOS builds are **experimental and host-architecture only**. The CI `macos-latest` runners are Apple Silicon, so the bundled `vault-core.node` native addon is arm64 in every mac artifact — Intel Macs cannot load it. Until per-architecture native builds and notarization are funded, treat macOS desktop artifacts as unsupported; use the Docker/web build on macOS.
+
 ---
 
 ### Option B: Running from Source (Developer Setup)

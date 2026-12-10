@@ -153,6 +153,16 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 8.
 - [x] **8.7 Filesystem browser bounds.** Async listing capped (2,000) + truncation flag.
 - [x] **8.8 Import parser hardening.** XML entity range-check with 400s (KDF ceilings landed in 5.3).
 
+## Audit remediation — Phase 9 — bundle, Docker, and packaging hygiene
+
+Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 9.
+
+- [x] **9.1 Bundle budget.** Measure main chunk; keep password-policy/zxcvbn + Milkdown/CodeMirror/pdfjs lazy; record a CI gzip budget.
+- [x] **9.2 Dist integrity extras.** `verifyDist` fails on unexpected non-map files in packaged mode; Docker runner deletes `*.map`.
+- [x] **9.3 Docker/Compose correctness.** `.dockerignore` additions; `TRUSTED_PROXY_IPS` + PORT healthcheck; settings-key file (5.2); pins (Phase 1).
+- [x] **9.4 Dependency classification.** Release test: bare imports in shipped non-bundled files resolve from `dependencies`.
+- [x] **9.5 macOS decision.** macOS artifacts marked experimental/host-arch-only (arm64 addon in both arches) — unsupported until per-arch builds + notarization. See ADR. Per-arch native + notarization, or mark mac artifacts unsupported/host-arch-only explicitly.
+
 ## Decisions
 
 - Phase 7.5 locked policy: spellcheck routes stay token-only reachable while locked (deliberate, documented in `server/app.ts` + route-matrix). Rationale: endpoints serve only client-supplied words and local dictionaries; public-LT egress remains separately opt-in (`languagetool_enabled`). The deadline/concurrency/cap hardening is the substantive fix.

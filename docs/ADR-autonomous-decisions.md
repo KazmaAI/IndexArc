@@ -26,3 +26,10 @@ Decisions made while executing `docs/INDEXARC_MASTER_PLAN.md` without stopping f
 - Impact bounds: rollback only resurrects ciphertext the attacker already had; it cannot reveal content under a password they do not know, and rolling back past a password change makes the *new* password stop working, which the user notices immediately. The realistic attacker here already has write access to the user's disk.
 - Revisit trigger: if hosted/multi-device sync ever lands, rollback resistance becomes load-bearing (server-side monotonic rev in the header, verified against a server-held counter) and must be designed then, with a migration — not bolted onto the local store now.
 - Emergency snapshots are the sanctioned rollback path and now require master-password re-authentication (Phase 6.2), which is the user-visible control for intentional restores.
+
+## 2026-12-10 — macOS support level (audit Phase 9.5)
+
+- Decision: **macOS desktop artifacts are experimental, host-architecture-only, and officially unsupported** until per-arch native builds and notarization are funded.
+- Rationale: CI `macos-latest` runners are Apple Silicon; `scripts/build-native.mjs` builds `vault-core.node` for the host arch only, and `desktop:mac` packages `--x64 --arm64` — so the x64 artifact silently ships an arm64 native addon that Intel Macs cannot load. There are no signing/notarization credentials in this environment to do the job properly.
+- Mitigation shipped now: README states the limitation explicitly ("use the Docker/web build on macOS"), and the workflow matrix carries the same warning at the macOS entry so a future maintainer sees it before touching the job.
+- Revisit trigger: funded signing identity + per-arch addon builds in CI (one runner per arch), then re-enable with a packaged-smoke test per arch.

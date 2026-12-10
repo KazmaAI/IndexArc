@@ -24,6 +24,9 @@ services:
       # Mounted-secret example: set INDEXARC_SETTINGS_KEY_FILE=/run/secrets/indexarc_settings_key
       # and add a secrets/volumes entry for that file.
       INDEXARC_ALLOW_BOOTSTRAP: "0"
+      # Comma-separated proxy IPs whose X-Forwarded-* headers may be trusted
+      # (cloudflared/tunnel source). Empty = forwarded headers are ignored.
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
     volumes:
       - indexarc-data:/app/data
       - indexarc-workspace:/workspace

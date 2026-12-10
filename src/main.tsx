@@ -1,7 +1,11 @@
-import {StrictMode} from 'react';
+import {StrictMode, Suspense, lazy} from 'react';
 import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
-import DocumentApp from './documents/DocumentApp.tsx';
+// Audit 9.1: the two surfaces are mutually exclusive per window, but static
+// imports dragged BOTH into the main chunk (Milkdown/CodeMirror/pdfjs rode
+// along with the vault surface). Lazy-load each surface so its heavy deps
+// split into route chunks that only the docs window downloads.
+const App = lazy(() => import('./App.tsx'));
+const DocumentApp = lazy(() => import('./documents/DocumentApp.tsx'));
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeedbackProvider } from './components/feedback/FeedbackProvider';
 // Unified EN+AR font, bundled locally — no CDN request (offline / zero-telemetry).
@@ -30,7 +34,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <FeedbackProvider>
-        <Root />
+        <Suspense fallback={null}>
+          <Root />
+        </Suspense>
       </FeedbackProvider>
     </ErrorBoundary>
   </StrictMode>,

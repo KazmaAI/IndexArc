@@ -43,6 +43,10 @@ jobs:
         include:
           - os: windows-latest
             build-script: desktop:win
+          # EXPERIMENTAL (audit 9.5): macos-latest runners are arm64, so the
+          # built vault-core.node is arm64-only in BOTH packaged arches.
+          # Intel Macs cannot load it. macOS artifacts are unsupported until
+          # per-arch native builds + notarization land — see README.
           - os: macos-latest
             build-script: desktop:mac
           - os: ubuntu-latest

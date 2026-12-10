@@ -52,6 +52,18 @@ describe("verify-dist", () => {
     expect(verifyDist(dist, manifest)).toMatchObject({ ok: false, reason: "manifest missing or unreadable" });
   });
 
+  it("rejects unexpected extra files dropped into dist (audit 9.2)", () => {
+    fs.writeFileSync(path.join(dist, "assets", "evil.js"), "malicious");
+    const res = verifyDist(dist, manifest);
+    expect(res.ok).toBe(false);
+    expect(res.problems).toContain("assets/evil.js: unexpected file not in manifest");
+  });
+
+  it("still tolerates stray source maps (never shipped, never trusted)", () => {
+    fs.writeFileSync(path.join(dist, "assets", "stray.js.map"), "{}");
+    expect(verifyDist(dist, manifest)).toEqual({ ok: true, checked: 4 });
+  });
+
   it("rejects a manifest that omits the server bundle or escapes dist", () => {
     fs.writeFileSync(
       manifest,

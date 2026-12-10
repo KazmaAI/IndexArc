@@ -23,7 +23,7 @@
     "build:cli": "node scripts/build-cli-sea.mjs",
     "build:native": "node scripts/build-native.mjs",
     "test:watch": "vitest",
-    "check:dist": "node scripts/check-dist.cjs",
+    "check:dist": "node scripts/check-dist.cjs && node scripts/check-bundle-budget.cjs",
     "desktop": "npm run build:native && npm run build && npm run check:dist && electron electron-main.cjs",
     "desktop:pack": "npm run build:native && npm run build && npm run check:dist && npm run build:cli && electron-builder --dir --win",
     "desktop:win": "npm run build:native && npm run build && npm run check:dist && npm run build:cli && electron-builder --win portable nsis --x64 --publish never",

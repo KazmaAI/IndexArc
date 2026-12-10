@@ -28,6 +28,8 @@ ENV NODE_ENV=production
 # inside the container).
 COPY --from=builder /app/package.json /app/package-lock.json* ./
 COPY --from=builder /app/dist ./dist
+# Audit 9.2: sourcemaps never ship in the hosted image.
+RUN find dist -name '*.map' -delete
 COPY --from=builder /app/dictionaries ./dictionaries
 COPY --from=builder /app/shared ./shared
 
@@ -51,5 +53,5 @@ VOLUME /app/data
 # Run node directly — npm as PID 1 does not forward SIGTERM, so `docker stop`
 # never gracefully shut the server down (and skipped its exit-time flushes).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD node -e "const s=require('net').connect(3000,'127.0.0.1',()=>{s.end();process.exit(0);});s.on('error',()=>process.exit(1));"
+  CMD node -e "const s=require('net').connect(process.env.PORT||3000,'127.0.0.1',()=>{s.end();process.exit(0);});s.on('error',()=>process.exit(1));"
 CMD ["node", "dist/server.cjs"]

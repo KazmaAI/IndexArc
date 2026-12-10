@@ -23,3 +23,10 @@ node_modules/
 cspell-dict-ar-1.1.7.tgz
 assets/logo-source.png
 dictionaries/ar_trie/cspell-dict-ar-1.1.7.tgz
+# Audit 9.3: host build/test artifacts (builder rebuilds the native addon)
+crates/**/target/
+crates/*/target/
+native/*.node
+coverage/
+test-results/
+playwright-report/

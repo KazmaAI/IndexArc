@@ -71,6 +71,24 @@ function verifyDist(distDir, manifestPath) {
   const required = ["server.cjs", "pdf.worker.mjs", "vault-core.node"];
   /** @type {string[]} */
   const problems = required.filter((r) => !(r in manifest.files)).map((r) => `${r}: not listed in manifest`);
+  // Audit 9.2: unexpected non-map files fail too (a dropped-in extra file
+  // is not covered by hash checks of the listed ones).
+  try {
+    /** @param {string} dir */
+    const walkExtras = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walkExtras(p);
+        else if (e.isFile() && !e.name.endsWith(".map")) {
+          const rel = path.relative(distDir, p).split(path.sep).join("/");
+          if (!(rel in manifest.files)) problems.push(`${rel}: unexpected file not in manifest`);
+        }
+      }
+    };
+    walkExtras(distDir);
+  } catch {
+    problems.push("dist: cannot list files for extras check");
+  }
   for (const [rel, expected] of entries) {
     const abs = path.resolve(distDir, rel);
     const relToDist = path.relative(distDir, abs);
