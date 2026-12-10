@@ -103,8 +103,8 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 
 - [x] **4.1 Ghost predictions wiring.** Trigger debounced autocomplete from editor update; cancel on typing/selection/blur/tab switch; protected notes never trigger.
 - [x] **4.2 Spell menu stale ranges.** Capture PM positions + expected word; verify before apply; close menu on input/selection change.
-- [-] **4.3 Paste sanitization.** Sanitize rich paste HTML before any innerHTML sink.
-- [ ] **4.4 Wikilink popup + code blocks.** Popup CSS/clamp/close; CM history/keymap + caret preservation; vault pill focus stability.
+- [x] **4.3 Paste sanitization.** Sanitize rich paste HTML before any innerHTML sink.
+- [-] **4.4 Wikilink popup + code blocks.** Popup CSS/clamp/close; CM history/keymap + caret preservation; vault pill focus stability.
 - [ ] **4.5 Remote token prompt UX.** Prompt-once latch, deduped force refresh, masked dialog or documented prompt fallback.
 - [ ] **4.6 Render/performance chain.** Stable EditorPanel props, cached plain text, debounced backlinks, segmenter reuse, spell overlay scroll behavior.
 - [ ] **4.7 Accessibility/i18n.** Keyboard tabs/menus, aria-labels, menuitem roles, alert toast, hardcoded-string i18n sweep.

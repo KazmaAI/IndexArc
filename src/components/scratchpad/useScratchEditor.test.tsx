@@ -154,4 +154,44 @@ describe("per-tab undo isolation", () => {
     root = null;
     host = null;
   });
+
+  it("hostile rich paste is sanitized before insertion", async () => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<Harness />);
+    });
+    const editor = latestEditor;
+    const view = editor.view;
+    const store = new Map<string, string>([
+      ["text/plain", "evil"],
+      ["text/html", `<b>bold</b><img src="x" onerror="window.__pwned = true"><svg onload="window.__pwned = true"></svg><a href="javascript:alert(1)">click</a><script>window.__pwned = true</script>`],
+    ]);
+    const cd = {
+      getData: (type: string) => store.get(type) ?? "",
+      setData: (type: string, value: string) => void store.set(type, value),
+      types: [...store.keys()],
+      files: [],
+      items: [],
+    } as unknown as DataTransfer;
+    const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(event, "clipboardData", { value: cd });
+    await act(async () => {
+      const end = view.state.doc.content.size - 1;
+      view.dispatch(view.state.tr.setSelection((view.state.selection.constructor as any).near(view.state.doc.resolve(end))));
+      view.dom.dispatchEvent(event);
+    });
+    const html = editor.getHTML();
+    expect((window as any).__pwned).toBeUndefined();
+    expect(html.toLowerCase()).not.toContain("onerror");
+    expect(html.toLowerCase()).not.toContain("<script");
+    expect(html.toLowerCase()).not.toContain("<img");
+    expect(html.toLowerCase()).not.toContain("javascript:");
+    expect(editor.getText()).toContain("bold");
+    await act(async () => root!.unmount());
+    host.remove();
+    root = null;
+    host = null;
+  });
 });

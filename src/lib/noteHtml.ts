@@ -137,7 +137,11 @@ export function htmlToPlainText(html: string): string {
  */
 export function normalizePastedHtml(html: string): string {
   if (!html || typeof DOMParser === "undefined") return html;
-  const doc = new DOMParser().parseFromString(html, "text/html");
+  // Sanitize first: clipboard HTML reaches an innerHTML sink in the paste
+  // handler. DOMPurify strips scripts/handlers/iframes/javascript: URLs and
+  // resource-loading elements before any of that HTML is parsed live.
+  const clean = sanitizeNoteHtmlForStorage(html);
+  const doc = new DOMParser().parseFromString(clean, "text/html");
   const blocks = [...doc.body.children];
   const empty = (el: Element) => !((el.textContent || "").replace(/\u00a0/g, " ").trim());
   const gaps: number[] = [];
@@ -152,7 +156,7 @@ export function normalizePastedHtml(html: string): string {
       seen = true;
     }
   }
-  if (!(gaps.length > 0 && gaps.every((g) => g === 1))) return html;
+  if (!(gaps.length > 0 && gaps.every((g) => g === 1))) return clean;
   for (const el of blocks) if (empty(el)) el.remove();
   return doc.body.innerHTML;
 }
