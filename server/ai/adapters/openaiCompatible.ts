@@ -1,5 +1,6 @@
 import type { AppSettings } from "../../types.js";
-import { fetchOpenAiCompatible, fetchOpenAiEmbeddings, isLoopback, safeBaseUrl } from "./net.js";
+import { addLog } from "../../logs.js";
+import { fetchOpenAiCompatible, fetchOpenAiEmbeddings, isLoopback, readJsonCapped, safeBaseUrl } from "./net.js";
 import type { GenerateRequest, ProviderAdapter, ProviderId } from "./types.js";
 
 // OpenAI, Groq, OpenRouter and any local OpenAI-compatible server (LM Studio,
@@ -114,23 +115,31 @@ const localCompat = compatAdapter({
 async function localComplete(s: AppSettings, req: GenerateRequest): Promise<string | null> {
   const base = safeBaseUrl(s.local_openai_base_url, "local_openai autocomplete");
   if (!base) return null;
-  const res = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: s.local_openai_llm_model,
-      messages: [
-        { role: "system", content: req.system },
-        { role: "user", content: req.prompt },
-      ],
-      max_tokens: req.maxTokens ?? 32,
-      temperature: 0.2,
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) return null;
-  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  return data.choices?.[0]?.message?.content || null;
+  try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (s.local_openai_api_key) headers["Authorization"] = `Bearer ${s.local_openai_api_key}`;
+    const res = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: s.local_openai_llm_model,
+        messages: [
+          { role: "system", content: req.system },
+          { role: "user", content: req.prompt },
+        ],
+        max_tokens: req.maxTokens ?? 32,
+        temperature: 0.2,
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return null;
+    const data = await readJsonCapped<{ choices?: { message?: { content?: string } }[] }>(res, 256_000);
+    return data.choices?.[0]?.message?.content || null;
+  } catch (e: any) {
+    addLog("AI_COMPATIBLE", `local autocomplete failed: ${e.message}`);
+    return null;
+  }
 }
 
 export const localOpenAiAdapter: ProviderAdapter = {

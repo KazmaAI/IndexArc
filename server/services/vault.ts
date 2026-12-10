@@ -5,7 +5,7 @@ import type {
   EntryStatus,
   VaultEntry,
 } from "../types.js";
-import { analyzePaste, embedText, embedModelId, resolveActiveProvider, isLocalProvider } from "../ai/providers.js";
+import { analyzePaste, embedText, embedModelId, resolveActiveProvider, resolveEmbedProvider, isLocalProvider } from "../ai/providers.js";
 import { addLog } from "../logs.js";
 import { asString, asStringArray } from "../validate.js";
 import { randomUUID } from "crypto";
@@ -63,7 +63,10 @@ export async function indexEntry(
   entry: VaultEntry
 ) {
   const active = await resolveActiveProvider(settings);
-  const text = indexTextFor(entry, !isLocalProvider(settings, active));
+  // Cloud-safety follows the EFFECTIVE EMBED provider (audit 7.1): a local
+  // LLM with a cloud embed pin must still index metadata-only text.
+  const embedProvider = await resolveEmbedProvider(settings, active);
+  const text = indexTextFor(entry, !isLocalProvider(settings, embedProvider));
   const embedding = await embedText(settings, text, active);
   // A null embedding means "provider unavailable/consent-blocked" — upserting
   // it would REPLACE a previously working vector, permanently degrading

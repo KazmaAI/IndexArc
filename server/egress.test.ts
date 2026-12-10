@@ -238,7 +238,7 @@ describe("R4 egress", () => {
     }, 60_000);
 
     it("non-loopback ollama_base_url: no vault-bearing request leaves", async () => {
-      await driveAll(mk({ ai_provider: "local", ollama_base_url: `http://${REMOTE_OLLAMA_HOST}:11434`, ai_cloud_consent: false }));
+      await driveAll(mk({ ai_provider: "local", ollama_base_url: `https://${REMOTE_OLLAMA_HOST}:11434`, ai_cloud_consent: false }));
       // Not even a probe goes out (asserted below); certainly nothing with a body.
       expect(external().filter((c) => c.body).map((c) => c.url)).toEqual([]);
     }, 60_000);
@@ -246,7 +246,7 @@ describe("R4 egress", () => {
     // Regression (R4 finding, fixed in R1.4): checkOllama() used to probe a
     // non-loopback ollama_base_url while consent was OFF.
     it("non-loopback ollama_base_url: not even an availability probe leaves", async () => {
-      await driveAll(mk({ ai_provider: "local", ollama_base_url: `http://${REMOTE_OLLAMA_HOST}:11434`, ai_cloud_consent: false }));
+      await driveAll(mk({ ai_provider: "local", ollama_base_url: `https://${REMOTE_OLLAMA_HOST}:11434`, ai_cloud_consent: false }));
       expect(external().map((c) => c.url)).toEqual([]);
     }, 60_000);
   });
@@ -255,7 +255,7 @@ describe("R4 egress", () => {
     const cases: [string, Partial<AppSettings>][] = [
       ...CLOUD_PROVIDERS.map((p) => [`ai_provider=${p}`, { ai_provider: p }] as [string, Partial<AppSettings>]),
       ["local_openai@remote", { ai_provider: "local_openai", local_openai_base_url: "https://lmstudio.example.net/v1" }],
-      ["ollama@remote (online)", { ai_provider: "local", ollama_base_url: `http://${REMOTE_OLLAMA_HOST}:11434` }],
+      ["ollama@remote (online)", { ai_provider: "local", ollama_base_url: `https://${REMOTE_OLLAMA_HOST}:11434` }],
     ];
     for (const [label, patch] of cases) {
       it(label, async () => {
@@ -337,6 +337,22 @@ describe("R4 egress", () => {
       await askVault(store, s, QUERY, 12);
       const embedCalls = external().filter((c) => /embed/i.test(c.url));
       expect(embedCalls.map((c) => c.url)).toEqual([]);
+    }, 60_000);
+
+    // Audit 7.1: LOCAL LLM + CLOUD embed pin. indexEntry used to derive
+    // cloudSafe from the LLM provider (local → full text incl. value/notes)
+    // while embedText routed to the cloud pin — the secret value left the
+    // machine in the embedding request.
+    it("local LLM + cloud embed override: indexEntry sends metadata only", async () => {
+      setOllama(true, true);
+      for (const pin of ["openai", "api"] as const) {
+        captured = [];
+        const s = mk({ ai_provider: "local", embed_provider_override: pin, ai_cloud_consent: true });
+        await indexEntry(store, s, entry);
+        const embedCalls = external().filter((c) => /embed/i.test(c.url));
+        expect(embedCalls.length, `no cloud embed call for pin=${pin}`).toBeGreaterThan(0);
+        expect(leaks()).toEqual([]);
+      }
     }, 60_000);
   });
 });

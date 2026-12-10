@@ -130,7 +130,19 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 6.
 - [x] **6.3 Recovery removal re-auth.** Throttled `verifyMasterPassword` parity with creation.
 - [x] **6.4 Rollback ADR.** Whole-vault rollback accepted as residual (wholesale-copy rollback needs an external anchor); no schema change. See `docs/ADR-autonomous-decisions.md`.
 
+## Audit remediation — Phase 7 — AI egress and privacy correctness
+
+Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 7.
+
+- [x] **7.1 Effective embedding locality.** `indexTextFor` cloudSafe + Ask query embedding derive from the *effective* embed provider, not the LLM provider; pinned-unavailable embed never falls back to cloud.
+- [x] **7.2 `analyzePaste` minimization.** Broader local-only triggers (prose passwords, credential-adjacent, high-entropy, split/base64-like); cloud gets minimized excerpt only.
+- [x] **7.3 Provider fetch hardening.** `redirect:"error"`, HTTPS-only non-loopback bases, no userinfo, block link-local/metadata, byte-capped response readers, `localComplete` try/catch.
+- [x] **7.4 Protected-note AI guard.** Token-shingle/Jaccard overlap vs protected tabs; conservative short-text handling for cloud.
+- [x] **7.5 LanguageTool deadline/policy.** ~10s overall deadline, bounded concurrency/batching, locked policy in route matrix, capped LT response accumulation.
+
 ## Decisions
 
+- Phase 7.5 locked policy: spellcheck routes stay token-only reachable while locked (deliberate, documented in `server/app.ts` + route-matrix). Rationale: endpoints serve only client-supplied words and local dictionaries; public-LT egress remains separately opt-in (`languagetool_enabled`). The deadline/concurrency/cap hardening is the substantive fix.
+- Phase 7.3 Gemini residual: `@google/genai` exposes no fetch/redirect/cap hook, so redirect:"error" cannot be forced inside the SDK. Accepted because the endpoint is Google-fixed https (no user base URL) and oversized output text is discarded post-return. Revisit if the SDK gains transport injection.
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.
 - Phase 6 does not start a SQLCipher C build while `cl`, `clang`, and `cc` are missing. Rustup may still be installed for the Rust crate. The per-record fallback is the expected store if a C compiler never appears.

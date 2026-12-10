@@ -57,10 +57,26 @@ class LanguageToolService {
   _httpRequest(options, body) {
     return new Promise((resolve, reject) => {
       const protocol = options.protocol === "https:" ? https : http;
+      const MAX_RESPONSE_BYTES = 2_000_000;
+      let settled = false;
       const req = protocol.request(options, (res) => {
         let data = "";
-        res.on("data", (chunk) => { data += chunk; });
+        let bytes = 0;
+        res.on("data", (chunk) => {
+          if (settled) return;
+          bytes += chunk.length;
+          if (bytes > MAX_RESPONSE_BYTES) {
+            settled = true;
+            try { res.destroy(); } catch {}
+            try { req.destroy(); } catch {}
+            reject(new Error(`LanguageTool response exceeds ${MAX_RESPONSE_BYTES} bytes`));
+            return;
+          }
+          data += chunk;
+        });
         res.on("end", () => {
+          if (settled) return;
+          settled = true;
           try {
             resolve(JSON.parse(data));
           } catch (e) {

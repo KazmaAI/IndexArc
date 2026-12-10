@@ -4,6 +4,21 @@ import { addLog } from "../../logs.js";
 import { callWithRetry } from "../../validate.js";
 import type { GenerateRequest, ProviderAdapter } from "./types.js";
 
+// Audit 7.3 residual: @google/genai exposes no fetch/redirect/cap hooks
+// (HttpOptions has no transport passthrough), so this adapter cannot force
+// redirect:"error" or a byte cap inside the SDK. Mitigations that do apply:
+// the endpoint is Google-fixed https (we never set httpOptions.baseUrl), and
+// oversized model output is rejected below after the SDK returns it.
+const MAX_GEMINI_TEXT_CHARS = 200_000;
+function capGeminiText(text: string | undefined): string | null {
+  if (!text) return null;
+  if (text.length > MAX_GEMINI_TEXT_CHARS) {
+    addLog("GEMINI", `response text exceeded ${MAX_GEMINI_TEXT_CHARS} chars — discarding`);
+    return null;
+  }
+  return text;
+}
+
 async function geminiGenerate(settings: AppSettings, req: GenerateRequest): Promise<string | null> {
   const ai = new GoogleGenAI({ apiKey: settings.gemini_api_key });
   const model = settings.gemini_llm_model;
@@ -24,7 +39,7 @@ async function geminiGenerate(settings: AppSettings, req: GenerateRequest): Prom
         }),
       { timeoutMs: 120_000, label: "Gemini analyze" }
     );
-    return response.text || null;
+    return capGeminiText(response.text);
   }
 
   if (req.mode === "complete") {
@@ -42,7 +57,7 @@ async function geminiGenerate(settings: AppSettings, req: GenerateRequest): Prom
         }),
       { timeoutMs: 60_000, label: "Gemini autocomplete", retries: 0 }
     );
-    return response.text || null;
+    return capGeminiText(response.text);
   }
 
   if (!settings.gemini_api_key) return null;
@@ -60,7 +75,7 @@ async function geminiGenerate(settings: AppSettings, req: GenerateRequest): Prom
         }),
       { timeoutMs: 120_000, label: "Gemini generateText" }
     );
-    return response.text || null;
+    return capGeminiText(response.text);
   } catch (e: any) {
     addLog("GEMINI", `generateText failed: ${e.message}`);
     return null;

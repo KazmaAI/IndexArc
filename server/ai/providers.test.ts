@@ -99,6 +99,46 @@ describe("cloudEgressAllowed gates", () => {
     expect(fetchedUrls).toEqual([]);
   });
 
+  // Audit 7.2: novel-format secrets embedded in prose must also stay local.
+  const consentOn = () =>
+    ({
+      ...DEFAULT_SETTINGS,
+      ai_provider: "api" as const,
+      gemini_api_key: "test-key",
+      ai_cloud_consent: true,
+    }) as typeof DEFAULT_SETTINGS;
+
+  it("analyzePaste: prose password stays local (no cloud call)", async () => {
+    stubFetch();
+    const res = await analyzePaste("the office wifi password is VioletTiger42! change it on Friday", consentOn());
+    expect(res.provider_used).toBe("heuristic");
+    expect(fetchedUrls).toEqual([]);
+  });
+
+  it("analyzePaste: Arabic prose password stays local", async () => {
+    stubFetch();
+    await analyzePaste("كلمة المرور هي VioletTiger42 لا تنسَ تغييرها", consentOn());
+    expect(fetchedUrls).toEqual([]);
+  });
+
+  it("analyzePaste: high-entropy token embedded in prose stays local", async () => {
+    stubFetch();
+    await analyzePaste("deploy note: the staging key we discussed is X7kP2mQ9wZ8vN4bR6tY3uI1oP — rotate it Friday", consentOn());
+    expect(fetchedUrls).toEqual([]);
+  });
+
+  it("analyzePaste: base64-like blob stays local", async () => {
+    stubFetch();
+    await analyzePaste("backup token aGVsbG8gd29ybGQtc3Rha2luZy1rZXktbWF0ZXJpYWwtdmFsdWU", consentOn());
+    expect(fetchedUrls).toEqual([]);
+  });
+
+  it("analyzePaste: ordinary prose with a URL still reaches the cloud branch", async () => {
+    stubFetch();
+    await analyzePaste("check https://example.com/some/long/path/segment for the launch checklist", consentOn());
+    expect(fetchedUrls.length).toBeGreaterThan(0);
+  });
+
   it("autoComplete: consent OFF + Gemini key → null, zero cloud calls", async () => {
     stubFetch();
     const settings = {

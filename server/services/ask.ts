@@ -263,6 +263,9 @@ export async function askVault(
 
   if (active !== "heuristic") {
     try {
+      // Only the user-typed query is embedded here — never entry values.
+      // embedText resolves the effective embed provider (pin-aware) and its
+      // consent gate blocks cloud embedding when ai_cloud_consent is off.
       const qEmb = await embedText(settings, q, active);
       if (qEmb) {
         provider_used = `${getAdapter(active)?.label ?? active}+keyword`;

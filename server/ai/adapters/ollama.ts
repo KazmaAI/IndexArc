@@ -1,7 +1,7 @@
 import type { AppSettings } from "../../types.js";
 import { addLog } from "../../logs.js";
 import { redactText } from "../../diagnostics.js";
-import { isLoopback, ollamaBase, OLLAMA_DEFAULT_BASE } from "./net.js";
+import { isLoopback, ollamaBase, OLLAMA_DEFAULT_BASE, readBodyCapped, readJsonCapped } from "./net.js";
 import type { GenerateRequest, ProviderAdapter } from "./types.js";
 
 let lastOllamaCheck: { online: boolean; models: string[] } | null = null;
@@ -31,10 +31,11 @@ export async function checkOllama(
   for (const url of candidates) {
     try {
       const res = await fetch(`${url}/api/tags`, {
+        redirect: "error",
         signal: AbortSignal.timeout(4000),
       });
       if (res.ok) {
-        const data = (await res.json()) as { models?: { name: string }[] };
+        const data = await readJsonCapped<{ models?: { name: string }[] }>(res, 256_000);
         lastOllamaCheck = {
           online: true,
           models: (data.models || []).map((m) => m.name),
@@ -77,14 +78,15 @@ async function ollamaGenerateJson(settings: AppSettings, prompt: string, system:
             num_ctx: 4096,
           },
         }),
+        redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {
-        const body = await res.text().catch(() => "");
+        const body = await readBodyCapped(res, 64_000).catch(() => "");
         addLog("OLLAMA", `generate HTTP ${res.status}: ${redactText(body).slice(0, 200)}`);
         return null;
       }
-      const data = (await res.json()) as { response?: string; error?: string };
+      const data = await readJsonCapped<{ response?: string; error?: string }>(res);
       if (data.error) {
         addLog("OLLAMA", `generate error: ${data.error}`);
         return null;
@@ -131,18 +133,15 @@ async function ollamaGenerateText(settings: AppSettings, prompt: string, system:
             num_ctx: numCtx,
           },
         }),
+        redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {
-        const body = await res.text().catch(() => "");
+        const body = await readBodyCapped(res, 64_000).catch(() => "");
         addLog("OLLAMA", `generateText HTTP ${res.status}: ${redactText(body).slice(0, 200)}`);
         return null;
       }
-      const data = (await res.json()) as {
-        response?: string;
-        error?: string;
-        done_reason?: string;
-      };
+      const data = await readJsonCapped<{ response?: string; error?: string; done_reason?: string }>(res);
       if (data.error) {
         addLog("OLLAMA", `generateText error: ${data.error}`);
         return null;
@@ -170,6 +169,7 @@ async function ollamaGenerateText(settings: AppSettings, prompt: string, system:
 /** Live autocomplete: short budget, small context, the system text inlined. */
 async function ollamaComplete(settings: AppSettings, req: GenerateRequest): Promise<string | null> {
   const base = ollamaBase(settings, "ollama autocomplete");
+  try {
   const res = await fetch(`${base}/api/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -184,11 +184,15 @@ async function ollamaComplete(settings: AppSettings, req: GenerateRequest): Prom
         num_ctx: 2048,
       },
     }),
+    redirect: "error",
     signal: AbortSignal.timeout(15000),
   });
   if (!res.ok) return null;
-  const data = (await res.json()) as { response?: string };
+  const data = await readJsonCapped<{ response?: string }>(res, 256_000);
   return data.response || null;
+  } catch {
+    return null;
+  }
 }
 
 export async function ollamaEmbed(settings: AppSettings, text: string): Promise<number[] | null> {
@@ -206,13 +210,11 @@ export async function ollamaEmbed(settings: AppSettings, text: string): Promise<
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        redirect: "error",
         signal: AbortSignal.timeout(30000),
       });
       if (!res.ok) continue;
-      const data = (await res.json()) as {
-        embeddings?: number[][];
-        embedding?: number[];
-      };
+      const data = await readJsonCapped<{ embeddings?: number[][]; embedding?: number[] }>(res);
       if (data.embeddings?.[0]) return data.embeddings[0];
       if (data.embedding) return data.embedding;
     } catch {
@@ -238,6 +240,7 @@ export async function warmOllamaLlm(settings: AppSettings): Promise<boolean> {
         keep_alive: "30m",
         options: { temperature: 0, num_predict: 16 },
       }),
+      redirect: "error",
       signal: AbortSignal.timeout(180_000),
     });
     if (!res.ok) {
@@ -265,6 +268,7 @@ export async function warmOllamaEmbed(settings: AppSettings): Promise<boolean> {
         input: "warm",
         keep_alive: "30m",
       }),
+      redirect: "error",
       signal: AbortSignal.timeout(180_000),
     });
     if (!res.ok) {
@@ -306,14 +310,22 @@ async function pullOllamaModelOnce(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: modelName }),
       // Model pulls are legitimately slow, but the operation must not hang forever.
+      redirect: "error",
       signal: AbortSignal.timeout(600_000),
     });
     if (!res.ok || !res.body) return false;
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
+    let streamed = 0;
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      streamed += value.byteLength;
+      if (streamed > 10_000_000) {
+        await reader.cancel().catch(() => {});
+        addLog("OLLAMA", "pull failed: progress stream exceeded 10 MB budget");
+        return false;
+      }
       const chunk = decoder.decode(value, { stream: true });
       for (const line of chunk.split("\n").filter((l) => l.trim())) {
         try {

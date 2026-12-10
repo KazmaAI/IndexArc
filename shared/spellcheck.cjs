@@ -1540,7 +1540,7 @@ async function suggestEnglishWord(w, enSpell, limit) {
 /**
  * Batch-check words via CSpell Trie Engine.
  */
-async function findMisspelled(words, arSpell, enSpell) {
+async function findMisspelled(words, arSpell, enSpell, opts) {
   if (!Array.isArray(words) || words.length === 0) return [];
 
   // Instantly exclude custom user dictionary words and ignored words
@@ -1573,20 +1573,51 @@ async function findMisspelled(words, arSpell, enSpell) {
           ltWords.push({ word: clean, lang: "en-US" });
         }
       }
-      for (const { word, lang } of ltWords) {
-        try {
-          const matches = await ltService.check(word, lang);
-          if (matches.length > 0) bad.push(word);
-        } catch {
-          // LT failed for this word — fall back to the cspell/SymSpell
-          // pipeline. (The old code called an UNDEFINED isWordCorrect here —
-          // a ReferenceError swallowed by the outer catch, discarding the
-          // whole LT result set.)
-          const ok = lang === "ar"
-            ? await checkArabicWord(word, arSpell)
-            : await checkEnglishWord(word, enSpell);
-          if (!ok) bad.push(word);
+      // Audit 7.5: bounded concurrency + overall deadline. The old loop
+      // awaited each word's LT call in sequence (10s timeout each) — a
+      // 500-word batch could pin the request for over an hour. Now at most
+      // 8 LT calls run at once, each raced against the remaining deadline,
+      // and words not reached by the deadline fall back to local engines.
+      const deadlineMs = Math.max(50, Number(opts && opts.deadlineMs) || Number(process.env.INDEXARC_SPELLCHECK_DEADLINE_MS) || 10_000);
+      const deadline = Date.now() + deadlineMs;
+      const localCheck = (word, lang) =>
+        lang === "ar" ? checkArabicWord(word, arSpell) : checkEnglishWord(word, enSpell);
+      const remaining = [];
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < ltWords.length) {
+          const item = ltWords[cursor++];
+          const { word, lang } = item;
+          const left = deadline - Date.now();
+          if (left <= 0) {
+            remaining.push(item);
+            continue;
+          }
+          let timer = null;
+          try {
+            const checkPromise = ltService.check(word, lang);
+            checkPromise.catch(() => {}); // race loser must not reject unhandled
+            const matches = await Promise.race([
+              checkPromise,
+              new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("lt deadline")), left); }),
+            ]);
+            if (matches.length > 0) bad.push(word);
+          } catch {
+            // LT failed/timed out for this word — fall back to the
+            // cspell/SymSpell pipeline. (The old code called an UNDEFINED
+            // isWordCorrect here — a ReferenceError swallowed by the outer
+            // catch, discarding the whole LT result set.)
+            const ok = await localCheck(word, lang);
+            if (!ok) bad.push(word);
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
         }
+      };
+      await Promise.all(Array.from({ length: Math.min(8, ltWords.length) }, () => worker()));
+      for (const { word, lang } of remaining) {
+        const ok = await localCheck(word, lang);
+        if (!ok) bad.push(word);
       }
       if (bad.length > 0) return bad;
     } catch { }

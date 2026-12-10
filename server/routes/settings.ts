@@ -7,6 +7,7 @@ import type { RouteContext } from "./types.js";
 import { validateBody } from "../request-body.js";
 import { BODIES } from "./bodies.js";
 import { endpointLoopbackOrConfigured, isHosted } from "../hosted.js";
+import { providerBaseProblem } from "../ai/adapters/net.js";
 
 // API keys are write-only: they are accepted by POST and never returned.
 // GET responses carry `*_api_key_configured` booleans instead.
@@ -141,6 +142,13 @@ export function settingsRoutes(ctx: RouteContext) {
     // centrally (providers also guard defensively at call time).
     for (const k of ["ollama_base_url", "local_openai_base_url"] as const) {
       const v = patch[k];
+      const kind0 = k === "ollama_base_url" ? "ollama" : "local_openai";
+      // Audit 7.3: same rules as at fetch time (https off-loopback, no
+      // embedded credentials, no link-local/metadata) — enforced at save.
+      if (typeof v === "string" && v.trim()) {
+        const problem = providerBaseProblem(v, kind0);
+        if (problem) return res.status(400).json({ error: `${k}: ${problem}` });
+      }
       if (isHosted()) {
         if (v !== undefined) {
           const kind = k === "ollama_base_url" ? "ollama" : "local_openai";

@@ -43,6 +43,25 @@ describe("protectedAiGuard", () => {
     expect(protectedAiGuard(store, "plain", "completely different content")).toBe(false);
   });
 
+  // Audit 7.4: exact-substring checks are bypassed by mutating or reordering
+  // a protected excerpt. Token-overlap must catch both.
+  it("rejects a mutated protected excerpt (one word swapped)", () => {
+    expect(protectedAiGuard(store, "plain", "alpha bravo delta protected")).toBe(true);
+  });
+
+  it("rejects a reordered protected excerpt", () => {
+    expect(protectedAiGuard(store, "plain", "protected charlie bravo alpha")).toBe(true);
+  });
+
+  it("rejects a diluted mutated excerpt (protected-side overlap)", () => {
+    const filler = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod";
+    expect(protectedAiGuard(store, "plain", `alpha bravo delta protected ${filler}`)).toBe(true);
+  });
+
+  it("allows text sharing only common short words with a protected note", () => {
+    expect(protectedAiGuard(store, "plain", "the alpha and bravo report is ready")).toBe(false);
+  });
+
   it("fails closed when locked", () => {
     expect(protectedAiGuard({ ...store, isLocked: () => true }, undefined, undefined)).toBe(true);
   });

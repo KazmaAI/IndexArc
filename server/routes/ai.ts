@@ -16,6 +16,56 @@ import type { RouteContext } from "./types.js";
 import { validateBody } from "../request-body.js";
 import { BODIES } from "./bodies.js";
 
+const GUARD_STOPWORDS = new Set([
+  "the", "a", "an", "and", "or", "of", "to", "is", "are", "was", "were", "in", "on", "for", "with",
+  "في", "من", "إلى", "على", "أن", "هذا", "هذه", "ما", "لا",
+]);
+
+function guardTokens(normalized: string): string[] {
+  return normalized.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
+/**
+ * Audit 7.4 overlap rule: exact-substring containment alone is bypassed by
+ * mutating or reordering an excerpt. Block when the request shares enough
+ * distinctive tokens with a protected note (either side's containment ≥
+ * 0.6, at least 3 shared tokens, at least 2 of them distinctive), or when
+ * word-bigram shingles overlap that strongly. RESIDUAL: a client-side text
+ * guard cannot be adversarially proof — paraphrase below these thresholds
+ * (or <3 shared tokens) passes; the tab_id path and locked fail-closed
+ * remain the hard boundaries.
+ */
+function tokenOverlapBlocks(requestTokens: string[], protectedTokens: string[]): boolean {
+  if (requestTokens.length === 0 || protectedTokens.length === 0) return false;
+  const protectedSet = new Set(protectedTokens);
+  const requestSet = new Set(requestTokens);
+  let shared = 0;
+  let distinctive = 0;
+  for (const tok of requestSet) {
+    if (!protectedSet.has(tok)) continue;
+    shared++;
+    if (tok.length >= 4 && !GUARD_STOPWORDS.has(tok)) distinctive++;
+  }
+  if (shared >= 3 && distinctive >= 2) {
+    const containment = Math.max(shared / requestSet.size, shared / protectedSet.size);
+    if (containment >= 0.6) return true;
+  }
+  // Bigram shingles catch lightly-edited long excerpts with precision.
+  const bigrams = (toks: string[]) => {
+    const out = new Set<string>();
+    for (let i = 0; i + 1 < toks.length; i++) out.add(`${toks[i]} ${toks[i + 1]}`);
+    return out;
+  };
+  const reqBi = bigrams(requestTokens);
+  const protBi = bigrams(protectedTokens);
+  if (reqBi.size >= 2 && protBi.size >= 2) {
+    let both = 0;
+    for (const b of reqBi) if (protBi.has(b)) both++;
+    if (both >= 2 && both / Math.min(reqBi.size, protBi.size) >= 0.6) return true;
+  }
+  return false;
+}
+
 export function protectedAiGuard(store: RouteContext["store"], tabId: unknown, text?: unknown): boolean {
   if (store.isLocked()) return true; // fail-closed while locked
   const tabs: any[] = (store as any).peekScratchpadTabs?.() || [];
@@ -25,12 +75,14 @@ export function protectedAiGuard(store: RouteContext["store"], tabId: unknown, t
   }
   const needle = typeof text === "string" ? normalize(text) : "";
   if (needle.length < 12) return false; // too short to attribute to a note
+  const requestTokens = guardTokens(needle);
   return protectedTabs.some((t: any) => {
     const protectedContent = normalize(String(t.content ?? ""));
     if (!protectedContent) return false;
     return (
       (needle.length >= 12 && protectedContent.includes(needle)) ||
-      (protectedContent.length >= 12 && needle.includes(protectedContent))
+      (protectedContent.length >= 12 && needle.includes(protectedContent)) ||
+      tokenOverlapBlocks(requestTokens, guardTokens(protectedContent))
     );
   });
 }

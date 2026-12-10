@@ -91,19 +91,22 @@ function isGarbageCandidate(c: AnalyzeCandidate): boolean {
   return false;
 }
 
-export async function embedText(
+/**
+ * The provider that will actually serve an embedding request — same
+ * precedence embedText() uses internally. SECURITY (audit 7.1): callers that
+ * build embedding input (indexEntry) must derive cloud-safety from THIS
+ * provider, not from the LLM provider: with a local LLM and a cloud embed
+ * pin, LLM-derived cloudSafe sent the secret value itself to the cloud.
+ */
+export async function resolveEmbedProvider(
   settings: AppSettings,
-  text: string,
   providerOverride?: ActiveProvider
-): Promise<number[] | null> {
+): Promise<ActiveProvider> {
   // The user's explicit embedding pin wins over the caller's per-request
   // provider (callers pass the resolved LLM provider; with embeddings pinned
   // to local and the LLM in the cloud, entry metadata went to the cloud).
-  const active = settings.embed_provider_override || providerOverride || (await resolveActiveProvider(settings));
-  // Egress gate: cloud embeddings of vault-derived text need explicit consent.
-  if (!cloudEgressAllowed(settings, active, "embeddings")) return null;
-  const adapter = getAdapter(active);
-  if (adapter?.embed) return adapter.embed(settings, text);
+  const chosen = settings.embed_provider_override || providerOverride || (await resolveActiveProvider(settings));
+  if (getAdapter(chosen)?.embed) return chosen;
   // A pinned provider that is unavailable means NO embedding — never a quiet
   // fall-through to another provider (a "local" pin with Ollama offline
   // resolves to "heuristic" and used to land on Gemini). Only "auto" with no
@@ -112,17 +115,25 @@ export async function embedText(
     !!settings.embed_provider_override ||
     !!settings.llm_provider_override ||
     (!!settings.ai_provider && settings.ai_provider !== "auto");
-  if (pinned) return null;
-  // Fallbacks reach DIFFERENT providers than the one gated above, so each
+  if (pinned) return "heuristic";
+  // Fallbacks reach DIFFERENT providers than the chosen one, so each
   // re-checks consent instead of silently egressing.
-  const gemini = getAdapter("api")!;
-  if (settings.gemini_api_key && cloudEgressAllowed(settings, "api", "embeddings fallback")) {
-    return gemini.embed!(settings, text);
-  }
+  if (settings.gemini_api_key && cloudEgressAllowed(settings, "api", "embeddings fallback")) return "api";
   const ollama = getAdapter("local")!;
-  if (cloudEgressAllowed(settings, "local", "embeddings fallback") && (await ollama.ready(settings))) {
-    return ollama.embed!(settings, text);
-  }
+  if (cloudEgressAllowed(settings, "local", "embeddings fallback") && (await ollama.ready(settings))) return "local";
+  return "heuristic";
+}
+
+export async function embedText(
+  settings: AppSettings,
+  text: string,
+  providerOverride?: ActiveProvider
+): Promise<number[] | null> {
+  const active = await resolveEmbedProvider(settings, providerOverride);
+  // Egress gate: cloud embeddings of vault-derived text need explicit consent.
+  if (!cloudEgressAllowed(settings, active, "embeddings")) return null;
+  const adapter = getAdapter(active);
+  if (adapter?.embed) return adapter.embed(settings, text);
   return null;
 }
 
@@ -327,11 +338,39 @@ const ANALYZE_SCHEMA = {
   required: ["candidates"],
 };
 
-function pasteContainsRawSecrets(paste: string, heuristic: AnalyzeCandidate[]): boolean {
+// Audit 7.2: credential-adjacent prose ("the wifi password is …", Arabic
+// equivalents) — heuristics classify these as notes, so they used to reach
+// the cloud verbatim. Keyword + separator/is + a value token on one line.
+const CRED_PROSE_RE =
+  /(?<![A-Za-z0-9_])(?:password|passwd|passphrase|pwd|secret|token|api[-_ ]?key|access[-_ ]?key|private[-_ ]?key|client[-_ ]?secret|credentials?|auth[-_ ]?token|bearer|كلمة المرور|كلمة السر|الرقم السري)(?![A-Za-z0-9_])[^\n.]{0,40}?(?:[:=]\s*|\s+(?:is|was|هي)\s+)\S+/i;
+
+/** One whitespace token that looks like raw key material (not prose/URLs). */
+function looksLikeRawSecretToken(rawTok: string): boolean {
+  const t = rawTok.replace(/^["'`(]+|["'`),.:;]+$/g, "");
+  if (t.length < 20) return false;
+  if (/^(?:https?|ftp):\/\//i.test(t)) return false; // URLs are notes, not secrets
+  if (/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(t)) return true; // JWT
+  if (/^[0-9a-fA-F]{32,}$/.test(t) && /[0-9]/.test(t) && /[a-fA-F]/.test(t)) return true; // hex secret
+  // base64-like blob (long, mixed case + digits)
+  if (t.length >= 40 && /^[A-Za-z0-9+/]+={0,2}$/.test(t) && /[a-z]/.test(t) && /[A-Z]/.test(t) && /[0-9]/.test(t)) return true;
+  // generic high-entropy token: ≥24 chars spanning ≥3 character classes
+  if (t.length >= 24) {
+    const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^A-Za-z0-9]/].filter((r) => r.test(t)).length;
+    if (classes >= 3) return true;
+  }
+  return false;
+}
+
+export function pasteContainsRawSecrets(paste: string, heuristic: AnalyzeCandidate[]): boolean {
   if (heuristic.some((c) => c.family === "secret" || c.family === "unknown")) return true;
-  return paste
-    .split(/[\n\r\u2028\u2029]/)
-    .some((line) => isEnvLine(line.trim()));
+  const lines = paste.split(/[\n\r\u2028\u2029]/);
+  if (lines.some((line) => isEnvLine(line.trim()))) return true;
+  if (CRED_PROSE_RE.test(paste)) return true;
+  // Scan the same window the cloud would receive (analyzePaste slices 12k).
+  for (const tok of paste.slice(0, 12_000).split(/\s+/)) {
+    if (looksLikeRawSecretToken(tok)) return true;
+  }
+  return false;
 }
 
 export async function analyzePaste(

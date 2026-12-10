@@ -95,7 +95,7 @@ describe("egress routing", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("never probes a remote Ollama without consent", async () => {
-    const r = await checkOllama(mk({ ollama_base_url: "http://ollama.example.net:11434", ai_cloud_consent: false }), true);
+    const r = await checkOllama(mk({ ollama_base_url: "https://ollama.example.net:11434", ai_cloud_consent: false }), true);
     expect(r.online).toBe(false);
     expect(calls).toEqual([]);
   });
