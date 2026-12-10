@@ -28,6 +28,25 @@ IndexArc will be upgraded **in place** rather than rewritten from scratch. Keepi
 
 ---
 
+## 2b. Status vs shipped reality (truth pass, 2026-12-10)
+
+The table in §2 is the **target**. This section records what actually shipped, so no `[x]` below overclaims. Detail lives in `docs/REFACTOR_PROGRESS.md` slice notes and `docs/ADR-autonomous-decisions.md`.
+
+| Target row | Reality |
+|---|---|
+| Desktop Shell | **Shipped.** Hardened Electron 44 (sandbox, contextIsolation, no Node integration, CSP, fuses, ASAR integrity). macOS artifacts are experimental/host-arch-only (audit 9.5). |
+| Trusted Core (Rust) | **Partial.** `crates/vault-core` builds and is verified at startup (`vaultCoreReady()` boot round-trip); the live store/crypto remains TypeScript (Argon2id + AES-256-GCM in `server/crypto.ts`). Biometric unlock is a mock, not hardware-backed. |
+| Encrypted Storage | **Partial (fallback is production).** Storage v2 shipped: SQLite (`node:sqlite`) + per-record AES-GCM + AAD + keyed `rowsum`, envelope companions with file-role AAD. SQLCipher 4, FTS5, and sqlite-vec did **not** ship (toolchain fallback in Phase 6 below is the live design). |
+| Unified Text Surface | **Partial.** Shared surface chrome (`VaultDocumentSurface`) and CodeMirror-6 code blocks in notes shipped; notes remain HTML-stored — Markdown exists as converter/export and the Markdown editor surface, NOT as canonical note storage. |
+| Binary File Sandbox | **Partial.** Parsing runs in a `worker_threads` worker with heap/deadline/size limits (folder scan since R3.1; Files window since audit 8.2) and fails closed in production/hosted without the worker. There is no zero-IPC sandboxed iframe; the renderer sanitizes HTML with DOMPurify. |
+| Dictionary & Local AI | **Partial.** cspell-lib engines run server-side (EN/AR + user dicts) with a LanguageTool layer (10s deadline, bounded concurrency); ghost text is wired via debounced `/api/autocomplete` (generate-based, not native FIM suffix streaming). Search is keyword scoring + cosine over stored vectors — no FTS5/sqlite-vec. |
+| UI, State & i18n | **Partial.** React 19 + Tailwind v4 + Zustand slices shipped. Paraglide JS did NOT ship — the typed EN/AR dictionary in `src/utils/i18n.ts` is live; `Intl.PluralRules` exists as a utility/tests only and is not wired through the dictionary (Phase 4 decision, logged). |
+| IPC & CLI | **Partial.** CLI works over the OS pipe/socket with HTTP fallback and read-only `iax_` tokens (capture requires the pairing token). **Express was NOT removed**: it runs in-memory inside the packaged app and over TCP in standalone/hosted modes. Typed Zod IPC contracts were not adopted as the replacement. |
+| Phase 5 exit gate ("Express gone") | **Not met as written** — superseded by the in-memory-Express design above; packaged mode opens zero TCP ports, which was the security intent. |
+| Phase 6 exit gate (SQLCipher migration) | **Not met as written** — Storage v2 (§2 fallback) is the production store; a future SQLCipher migration needs its own ADR + migration proof. |
+
+---
+
 ## 3. Pillar 1 — Unified Text Architecture (`VaultDocumentSurface`)
 
 Scratchpad notes and File Editor/Viewer tabs must never feel like two separate products.

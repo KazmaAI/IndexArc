@@ -1,9 +1,9 @@
 # IndexArc Threat Model
 
-Version 2.2 · 2026-11-04 · Scope: the desktop app (Electron shell, vault
-server in an Electron utilityProcess, document-parse worker, sandboxed
-renderer), its on-disk data, its update channel, and its optional network
-egress paths.
+Version 2.2 (rev. 2026-12-10, audit remediation) · Scope: the desktop app
+(Electron shell, vault server, document-parse worker, sandboxed renderer),
+its on-disk data, its update channel, its optional network egress paths, and
+the hosted (Docker + Cloudflare Tunnel) deployment mode.
 
 Standards mapping with evidence links: [ASVS-L2.md](ASVS-L2.md).
 
@@ -37,7 +37,7 @@ Standards mapping with evidence links: [ASVS-L2.md](ASVS-L2.md).
 | Vault entries (secret values) | `data/vault.db`, table `entries`: one row per record, AES-256-GCM with AAD `indexarc:v2:entries:<id>` |
 | Vault header / key check | `data/vault.json` (small sealed header: `{version:2, storage:"sqlite", kdf, salt, iv, authTag, ciphertext}`) |
 | Semantic index | `data/vault.db`, table `vectors` (sealed rows; redacted inputs since schema 2) |
-| Notes / archive / revisions | `data/scratchpad*.json`, `data/note_revisions.json` (AES-GCM envelopes, no AAD) |
+| Notes / archive / revisions | `data/scratchpad*.json`, `data/note_revisions.json` (AES-GCM envelopes with file-role AAD) |
 | Scan sessions (extracted secrets from disk scans) | `data/scan_sessions.json` (envelope) |
 | AI provider API keys | `config/settings.json` (wrapped `enc:v1:` under an OS-sealed key in `config/settings.key.enc`) |
 | Backups / emergency snapshots | `backups/` (incl. `vault-db-<stamp>.{enc,plain}.sqlite`), `%APPDATA%/IndexArc/emergency`, `~/.IndexArc/emergency` |
@@ -67,8 +67,8 @@ Standards mapping with evidence links: [ASVS-L2.md](ASVS-L2.md).
 
 ### Renderer ↔ Main/Server (boundary 1)
 Controls: `contextIsolation:true`, `sandbox:true`, `nodeIntegration:false`;
-invoke-only IPC bridge (13 `invoke` channels, one `send` for the quit
-handshake, update event subscriptions; [preload.cjs](../preload.cjs)); every
+invoke-only IPC bridge (24 `invoke` channels, 4 `send`, 7 `on` subscriptions
+at time of writing — count in [preload.cjs](../preload.cjs)); every
 `invoke` handler runs through `handleTrusted`, which accepts only the main
 window's top frame showing the local server origin; CSP `script-src 'self'`
 (meta tag and HTTP header); `will-navigate` veto to the local origin only;
@@ -98,22 +98,41 @@ instance. Residual (A2): the env of a same-user process is readable by
 other same-user processes on all three OSes.
 
 ### Local HTTP server ↔ everything else (boundary 2)
-Controls: binds `127.0.0.1` only (the shell forces `HOST=127.0.0.1`); the
+Controls: binds `127.0.0.1` only in desktop/standalone mode (the shell
+forces `HOST=127.0.0.1`; the packaged EXE uses in-process transport and
+cannot serve a tunnel at all); the
 per-process 32-byte token on every `/api` call, compared in constant time;
 Host allowlist (kills DNS rebinding); `Sec-Fetch-Site: cross-site`
 rejection; no CORS headers anywhere; one-time 30 s SSE tickets;
-`/api/auth/bootstrap` (token handout) disabled in production builds — the
-token only travels the Electron IPC bridge; port collisions walk +20 then go
+`/api/auth/bootstrap` (token handout) disabled unless `NODE_ENV=development`
+or explicit `INDEXARC_ALLOW_BOOTSTRAP=1` (the production `start` script sets
+`NODE_ENV=production`) — the token only travels the Electron IPC bridge; port collisions walk +20 then go
 ephemeral. Secret-bearing routes additionally require the vault to be
 unlocked; the route-matrix test enforces an explicit policy for every route
-([server/route-matrix.test.ts](../server/route-matrix.test.ts)). While
+([server/route-matrix.test.ts](../server/route-matrix.test.ts)) — that file
+is the source of truth for gating, including CLI Bearer mode (read-only),
+porting, diagnostics, recovery, and autocomplete. While
 locked, only cosmetic settings may change. Residual (A2): a local process
 that can already impersonate the user (read the server env, inject into the
 renderer) reaches the API — out of scope for a same-user threat model;
 named-pipe or custom-protocol transport is the documented future hardening.
-`/api` responses do not yet send `Cache-Control: no-store`, so Chromium may
-cache decrypted responses in the Electron profile (tracked gap, see
-[ASVS-L2.md](ASVS-L2.md) 8.2.1).
+`/api` responses send `Cache-Control: no-store` (enforced by the route-matrix
+test), so Chromium does not cache decrypted responses.
+
+**Hosted mode (HOSTED=1, boundary 2h).** The server binds `0.0.0.0` inside
+its container on a private Docker bridge; the only network path in is a
+Cloudflare Tunnel to Cloudflare Access. Access is necessary but NOT
+sufficient: the application token (`X-IndexArc-Token`) is still required on
+every call, Cloudflare Access JWTs are verified (JWKS, damped refresh)
+when configured, and startup fails closed without a valid base64 32-byte
+settings key (`INDEXARC_SETTINGS_KEY` or `_FILE`) — there is no silent
+plaintext-settings fallback. The host/container sees vault plaintext while
+unlocked: server-side decryption means the host is inside the TCB.
+Folder scans and the usages search are confined to `INDEXARC_SCAN_ROOT`,
+the filesystem browser is disabled, remove-password is blocked, and
+bootstrap handout is refused. The packaged desktop EXE cannot be used this
+way (in-process transport, loopback pipe) — hosted requires the web/Docker
+build.
 
 ### Document parsing (boundary 2b — A7, new in R3.1)
 Binary documents (.docx/.pdf/.xlsx) from folder scans are parsed in a
@@ -121,13 +140,19 @@ Binary documents (.docx/.pdf/.xlsx) from folder scans are parsed in a
 with a 512 MB old-generation heap cap, a 64 MB young-generation cap and a
 hard deadline (30 s parser timeout + 5 s margin); on timeout or OOM the
 worker is terminated, not just abandoned. Before parsing: size caps (512 KB
-text, 5 MB documents), a zip central-directory budget (64 MB uncompressed,
-5,000 entries, no ZIP64), traversal budgets (500 files, depth 12, 4,000
-directories), and no symlink-following out of a watched folder. The input
-buffer is copied into a fresh `ArrayBuffer` so pooled memory never reaches
-the worker. Residual: the worker shares the server's process and OS
-identity — it bounds resource exhaustion and crashes, not a parser
-code-execution exploit. Source runs (tsx/vitest) parse in-process.
+text, 5 MB documents), a zip central-directory budget (64 MB declared
+uncompressed, 5,000 entries, no ZIP64) PLUS streaming verification of the
+ACTUAL inflated bytes against the same budget (declared sizes can lie),
+traversal budgets (500 files, depth 12, 4,000 directories), symlink/junction
+containment via realpath (no following links out of the scan root), and
+handle-based capped reads. Extracted text is capped at 5,000,000 chars in
+both worker and parent. In production/hosted mode there is NO in-process
+fallback — a missing worker bundle fails closed; only dev/test runs parse
+in-process. The Files window's DOCX/XLSX parsing also runs in this worker
+(never on Electron main's thread). The input buffer is copied into a fresh
+`ArrayBuffer` so pooled memory never reaches the worker. Residual: the
+worker shares the server's process and OS identity — it bounds resource
+exhaustion and crashes, not a parser code-execution exploit.
 
 ### Secrets at rest (boundary 3 — A3)
 Controls: Argon2id (64 MiB / t=3 / p=4) KDF, versioned in every envelope
@@ -148,7 +173,11 @@ refused (`refusePlaintextWrite`); a corrupt header refuses unlock and is
 quarantined, never overwritten.
 
 Also: notes, archive, revisions and scan sessions are separate JSON
-envelopes; encrypted-by-default onboarding (mandatory first-run master
+envelopes with file-role AAD (an envelope swapped to a different file's
+path fails authentication); plaintext rows/files injected into an encrypted
+vault are refused at read (skipped with a warning / preserved), never
+served or re-sealed — an attacker with disk-write-only access cannot
+substitute readable plaintext as legitimate entries; encrypted-by-default onboarding (mandatory first-run master
 password); settings API keys wrapped under an Electron `safeStorage`
 (DPAPI/Keychain/libsecret) key; lock zeroizes the derived key and purges all
 decrypted caches; stale atomic-write `.tmp` swept at startup.
@@ -158,16 +187,22 @@ of entries and vectors, each row's size and random UUID id, the `meta` table
 (`enc`, `salt`, `kdf`, `schema`, `rev`), file names and sizes of the JSON
 envelopes, and file timestamps. v1 exposed only total size.
 
-**Not detected (accepted, follow-up in R5):** deleting a row, or replacing a
-row with an older sealed copy of the same row (same table and id), passes
-GCM authentication. The same holds for swapping a whole JSON envelope for
-an older one, and — because those envelopes carry no AAD — for swapping one
-envelope file for another of the same vault. A keyed `rev`/Merkle root in
-the header and AAD on every envelope are the planned fixes.
+**Rollback coverage:** the keyed `rowsum` (XOR of per-row MACs, stored in
+`vault.db` meta and bound to the vault key) detects a row deleted, inserted,
+or replaced with an older sealed copy — including tag-less plaintext rows,
+which count as a mismatch. File-role AAD stops envelope files being swapped
+for one another. **Not detected (accepted residual):** wholesale rollback —
+replacing the entire data directory with an older, internally consistent
+copy (header + db + manifest together). No in-vault binding can detect that;
+it needs an externally anchored monotonic checkpoint. See
+`docs/ADR-autonomous-decisions.md` (2026-12-10, Phase 6.4). Mixed swaps
+(new header + old db or vice versa) ARE detected via the rowsum under the
+current key.
 
 Residual: **the master password is the root key** — offline guessing
-against stolen files is bounded by Argon2id economics; the minimum length
-is 8 characters with no common-password check (tracked gap). Pagefile/swap
+against stolen files is bounded by Argon2id economics; set/change paths
+enforce ≥12 characters, not-common-password, and zxcvbn score ≥ 2
+(`shared/password-policy.ts`). Pagefile/swap
 and GC'd JS strings can retain key material (inherent to Node; mitigated by
 zeroizing key buffers and purging caches on lock, never storing the
 password). Backups fan out to three locations — ciphertext once encryption
@@ -201,13 +236,15 @@ root secret. Consequences and controls:
   "remove recovery key" does. The UI and docs must say so.
 - `/api/vault/recover` is reachable while locked (it is the forgot-password
   entry point): token-gated, throttled to 5 attempts/min, audit-logged.
-  Creating a code needs the master password; removing one needs an unlocked
-  vault.
+  Creating a code needs the master password; REMOVING one now also needs
+  the master password (throttled verify, parity with creation) — an
+  unlocked token alone cannot delete the recovery path.
 - A stale seal (vault restored from an older copy, or key replaced) is
   detected and refused. The seal's AAD is fixed and not bound to a vault id;
   swapping in another vault's `recovery.json` only yields that vault's key,
   so the impact is limited, but binding the vault id is a cheap hardening.
-- Until this ships, lost password = lost data.
+- The recovery key has shipped (this revision removes the old "until this
+  ships" wording); without password OR code, lost password = lost data.
 
 ### Network egress (boundary 4 — A5)
 Controls: cloud AI providers and the public LanguageTool API are **off by
@@ -221,8 +258,15 @@ audit-logged; consent and endpoints cannot be changed while locked. The
 Ollama installer download is size-capped and **Authenticode-verified
 (status `Valid` and exact signer match) before execution**. Update checks
 are off by default (`update_check_on_start: false`) and only run on user
-request. Residual: a user who enables consent accepts metadata egress to the
-chosen provider, and a user-configured endpoint may be `http://`.
+request. Provider base URLs are validated at settings-save AND fetch time:
+HTTPS required off-loopback, no embedded credentials, link-local/metadata
+destinations refused, redirects never followed, responses byte-capped
+(the Gemini SDK transport cannot be forced likewise — endpoint is
+Google-fixed https; oversized output is discarded). Residual: a user who
+enables consent accepts metadata egress to the chosen provider; paste
+analysis sends the paste itself unless heuristic detectors (env lines,
+credential-adjacent prose, high-entropy/base64-like tokens) keep it local —
+that detection is defense-in-depth, not proof, and the consent copy says so.
 
 ### Update channel (boundary 4b — A4, new in R2.3)
 Controls ([shared/updater.cjs](../shared/updater.cjs)): electron-updater
@@ -251,7 +295,9 @@ unlock/failure, lock, encrypt/decrypt, restore, protect/unprotect, consent
 flips, settings changes; three-location emergency snapshots (now including a
 consistent `VACUUM INTO` copy of `vault.db`) refreshed 10 s after every
 write and at quit; locked-state restore refuses any snapshot with plaintext
-rows; enabling encryption moves (never deletes) pre-existing plaintext
+rows, restore into an encrypted vault requires the master password
+(throttled re-authentication, audit-logged by snapshot name only), and
+plaintext snapshots are refused outright in HOSTED=1; enabling encryption moves (never deletes) pre-existing plaintext
 backups to `backups/plaintext-grace/` until the first unlock ≥24 h later;
 reinstall-proof installer (proven by an automated
 install→write→reinstall→assert CI job). Residual: the manifest and audit
@@ -269,10 +315,11 @@ an older *encrypted* snapshot (rollback) while locked.
 ## 5. Prerequisites to full industrial posture
 See [RELEASE.md](RELEASE.md) and [ASVS-L2.md](ASVS-L2.md#gap-summary):
 Authenticode signing certificate + signed artifacts (unblocks the signed
-update path that is already in code), `Cache-Control: no-store` on `/api`,
-whole-vault rollback detection (row rollback and AAD on every envelope have landed),
-the recovery key (shipping with clear rotation guidance), and an external penetration test against
-this model.
+update path that is already in code), an externally anchored anti-rollback
+checkpoint (row rollback, plaintext substitution, and envelope AAD have
+landed; wholesale-copy rollback remains the accepted residual), per-arch
+macOS builds + notarization (macOS is experimental/host-arch-only until
+then), and an external penetration test against this model.
 
 ## 6. Changes since last revision (2026-11-04)
 
@@ -291,3 +338,4 @@ Previous revision: 2.1, 2026-09.
 | IPC | Bridge grew from 10 to 13 `invoke` channels (update check/download/install); all sender-checked via `handleTrusted`. |
 | Access control | Locked settings writes limited to cosmetic fields; `/api/proofread`, `/api/rewrite`, `/api/ollama/ensure` added to the unlock-gated list. |
 | Gaps recorded | Missing `Cache-Control: no-store` on `/api`; 8-character password minimum. |
+| Audit remediation (2026-12-10) | Hosted boundary 2h added; rowsum + envelope AAD + plaintext-substitution refusal landed (whole-vault rollback documented as accepted residual, ADR Phase 6.4); restore/recovery-removal master-password re-auth; provider fetch hardening (HTTPS/redirects/caps, Gemini-SDK residual noted); protected-note guard gained token-overlap detection; spellcheck gained a deadline + bounded concurrency (locked policy: token-only, deliberate); CLI tokens read-only (capture = pairing token); IPC count corrected to 24 invoke channels; recovery key "until it ships" wording removed. |

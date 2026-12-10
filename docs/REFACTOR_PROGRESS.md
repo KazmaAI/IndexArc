@@ -20,11 +20,11 @@ Baseline Vitest: `npx vitest run` exit 0. 67 files, 461 tests passed (9.42s).
 
 ## Phase 2 — VaultDocumentSurface and parser sandbox
 
-- [x] **2.1 Markdown migration.** Idempotent HTML-to-CommonMark converter. Highlights become `==highlight==`. Underline and text color retire with an explicit loss report, not silent deletion of the words. Strikethrough maps to `~~ ~~`. Pre-migration snapshot hook. Files: `src/lib/noteMarkdown.ts` (replaces the HTML-only path in `src/lib/noteHtml.ts` for storage). Test: `npx vitest run src/lib/noteMarkdown.test.ts`.
+- [x] **2.1 Markdown migration.** Idempotent HTML-to-CommonMark converter. Highlights become `==highlight==`. Underline and text color retire with an explicit loss report, not silent deletion of the words. Strikethrough maps to `~~ ~~`. Pre-migration snapshot hook. Files: `src/lib/noteMarkdown.ts` (replaces the HTML-only path in `src/lib/noteHtml.ts` for storage). Test: `npx vitest run src/lib/noteMarkdown.test.ts`. *(Truth pass 2026-12-10: the converter/export path shipped; canonical Markdown note storage did NOT — notes remain HTML-stored. See INDEXARC_MASTER_PLAN §2b.)*
 - [x] **2.2 Surface shell.** `src/components/surface/VaultDocumentSurface.tsx` powers Scratchpad and `src/documents/DocumentApp.tsx`: breadcrumbs, format pill, line/word/character counts, find/replace, copy-block, Rich lens (TipTap) and Source lens (CodeMirror 6). External files stay read-only until "Enable disk editing". Test: `npx vitest run src/components/surface/`.
 - [x] **2.3 CodeMirror in rich notes.** TipTap NodeView around CodeMirror 6 for fenced code. Test: `npx vitest run src/components/surface/codeBlockView.test.tsx`.
 - [x] **2.4 Wikilinks.** Parse `[[Note Title]]`, autocomplete, click-to-open, backlinks panel. Test: `npx vitest run src/components/surface/wikilinks.test.ts`.
-- [x] **2.5 Binary sandbox.** PDF.js (`isEvalSupported: false`), Mammoth, and ExcelJS in a worker plus sandbox iframe. CSP `default-src 'none'`. Structured `postMessage` only. No `window.api`. Extract-text action writes a vault note, never the source file. Test: `npx vitest run src/documents/sandbox/`.
+- [x] **2.5 Binary sandbox.** PDF.js (`isEvalSupported: false`), Mammoth, and ExcelJS in a worker plus sandbox iframe. CSP `default-src 'none'`. Structured `postMessage` only. No `window.api`. Extract-text action writes a vault note, never the source file. Test: `npx vitest run src/documents/sandbox/`. *(Truth pass 2026-12-10: shipped as worker-thread parsing with limits — folder scan (R3.1) and Files window (audit 8.2) — not a sandboxed iframe. The iframe/zero-IPC framing did not ship; the renderer sanitizes HTML instead.)*
 
 ## Phase 3 — text intelligence
 
@@ -162,6 +162,15 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 9.
 - [x] **9.3 Docker/Compose correctness.** `.dockerignore` additions; `TRUSTED_PROXY_IPS` + PORT healthcheck; settings-key file (5.2); pins (Phase 1).
 - [x] **9.4 Dependency classification.** Release test: bare imports in shipped non-bundled files resolve from `dependencies`.
 - [x] **9.5 macOS decision.** macOS artifacts marked experimental/host-arch-only (arm64 addon in both arches) — unsupported until per-arch builds + notarization. See ADR. Per-arch native + notarization, or mark mac artifacts unsupported/host-arch-only explicitly.
+
+## Audit remediation — Phase 10 — documentation truth pass
+
+Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 10.
+
+- [x] **10.1 Canonical security docs.** SECURITY.md + THREAT-MODEL.md: hosted boundary, scoped localhost claims, fix self-contradictions, route-gating → route-matrix, IPC counts from code.
+- [x] **10.2 Architecture/developer guides.** Three process modes, Storage v2 layout, Argon2id KDF truth, packaged-EXE tunnel limit, native build step.
+- [x] **10.3 Progress/roadmap honesty.** Master-plan §2b added (target vs shipped per row); REFACTOR 2.1/2.5 annotated. Release-verification re-date lands in Phase 11. Downgrade overclaimed `[x]` items in INDEXARC_MASTER_PLAN (2.1, 2.5, 3.x, 4.1, 5.x, 6.x); release report re-dated in Phase 11.
+- [x] **10.4 README/user docs.** Node 24 + Rust prereqs, hosted `/app/data/data` layout, no-sync/no-offline-browser/host-TCB limitations, Ollama defaults aligned, ExcelJS naming, trace exceptions qualified. Node 24 prereqs, hosted data layout, no-sync/no-offline-browser/host-sees-plaintext, Ollama defaults, ExcelJS naming.
 
 ## Decisions
 

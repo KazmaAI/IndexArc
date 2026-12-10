@@ -19,14 +19,13 @@ A deep dive into how IndexArc is structured internally: the process model, where
 
 ## Process model
 
-IndexArc is a two-process application:
+The same Express backend (`server.ts` → `dist/server.cjs`, routes in `server/routes/`) runs in three modes:
 
-1. **Backend** — an Express server (`server.ts`, bundled to `dist/server.cjs`). Owns all data, encryption, AI calls, and the filesystem. Binds `127.0.0.1` only.
-2. **Frontend** — a React SPA (`src/`) that talks to the backend exclusively over HTTP `/api/*`.
+1. **Packaged Electron (default desktop)** — Electron main (`electron-main.cjs`, hardened shell: `contextIsolation`, `sandbox`, no Node integration, CSP, fuses, ASAR integrity) forks the backend as a `utilityProcess` with `INDEXARC_NO_LISTEN=1`. There is NO TCP listener: the renderer reaches the in-memory Express app over the shell's invoke bridge (token checked in-process). Document DOCX/XLSX parsing for the Files window runs in a `worker_threads` parse worker, never on the main thread. Consequence: **the packaged EXE cannot serve a Cloudflare Tunnel** — remote access requires mode 2 or 3.
+2. **Standalone TCP** — `node dist/server.cjs` (or `npm run dev` via tsx) binds `127.0.0.1:3000` and serves the built UI from `dist/` (Vite dev middleware in dev). Token-gated HTTP, loopback only.
+3. **Hosted Docker (HOSTED=1)** — the same bundle in a container binds `0.0.0.0` on a private Docker bridge behind a Cloudflare Tunnel + Access. Single-owner only; the app token is still required on every call (Access is necessary, not sufficient), folder access is confined to `INDEXARC_SCAN_ROOT`, and startup fails closed without a valid settings key.
 
-In the **desktop app**, a third piece — the **Electron main process** (`electron-main.cjs`) — `fork()`s the backend, waits for `GET /api/ping`, then loads the UI in a `BrowserWindow`. In the **web app**, the backend serves the UI itself (Vite middleware in dev, static `dist/` in production).
-
-This separation means the UI has no direct access to secrets on disk or to AI keys; everything is mediated by the API and the vault-lock middleware.
+In all modes the React SPA (`src/`) talks to the backend exclusively through the token-gated `/api/*` surface, so the UI has no direct access to secrets on disk or to AI keys. The vault server is Express-based in memory in every mode (packaged mode just swaps the transport); route gating is enumerated by `server/route-matrix.test.ts`.
 
 ---
 
@@ -75,32 +74,30 @@ Creates (if missing) `data/`, `config/`, `logs/`, `tmp/`, `backups/` and returns
 ```
 <root>/
 ├── data/
-│   ├── vault.json            # entries (VaultFile)
-│   ├── vectors.json          # embeddings (VectorsFile)
+│   ├── vault.json            # sealed header (unlock key check; Storage v2)
+│   ├── vault.db              # SQLite: per-record sealed rows (entries + vectors)
+│   ├── vectors.json          # legacy pre-v2 only (migrated into vault.db)
+│   ├── recovery.json         # vault key sealed to the recovery-code public key
+│   ├── audit.log             # hash-chained audit log (ids only)
+│   ├── manifest.json         # integrity-manifest HMACs (+ key file alongside)
 │   ├── watched_folders.json  # { version, folders: WatchedFolder[] }
 │   └── scan_sessions.json    # { version, sessions: FolderScanSession[] } (last 20)
 ├── config/
 │   └── settings.json         # AppSettings
 ├── backups/
-│   ├── vault-<stamp>.json     # timestamped copies (last 10)
-│   └── vectors-<stamp>.json
+│   ├── vault-<stamp>.json     # timestamped copies (last 10; encrypted stays encrypted)
+│   └── vault-db-<stamp>.enc.sqlite  # VACUUM INTO snapshots of vault.db
 ├── logs/
 └── tmp/
 ```
 
-### Plaintext shapes
+### Storage v2 shapes
 
-```jsonc
-// vault.json
-{ "version": 1, "entries": [ /* VaultEntry[] */ ] }
-
-// vectors.json
-{ "version": 1, "chunks": [ /* VectorChunk[] */ ] }
-```
+`vault.json` is a small sealed header (`{version: 2, storage: "sqlite", …envelope}`) whose ciphertext is the unlock key check. Entries and vectors are rows in `vault.db` (SQLite via `node:sqlite`), each sealed separately with AAD `indexarc:v2:<table>:<id>`, plus a keyed `rowsum` over all row tags. Companion files (`scratchpad.json`, `scratchpad_archive.json`, `note_revisions.json`, `scan_sessions.json`, `watched_folders.json`) are individual AES-GCM envelopes with file-role AAD. The pre-v2 plaintext shapes (`vault.json`/`vectors.json` holding full entry/chunk arrays) are migrated on first v2 unlock and no longer written.
 
 ### Encrypted envelope
 
-When encryption is enabled, `vault.json` and `vectors.json` instead hold an envelope:
+When encryption is enabled, the header and each companion file hold an envelope:
 
 ```jsonc
 {
@@ -125,19 +122,19 @@ Implemented in `server/crypto.ts` using **AES-256-GCM** (authenticated encryptio
 |-----------|-------|
 | Cipher | `aes-256-gcm` |
 | Key length | 32 bytes (256-bit) |
-| Key derivation | PBKDF2, **100,000** iterations, SHA-256 |
+| Key derivation | **Argon2id**, 64 MiB, t=3, p=4 (current). PBKDF2-HMAC-SHA256 100k is legacy read/upgrade only |
 | Salt | 16 random bytes (hex), stored per file |
 | IV / nonce | 12 random bytes per encryption (hex) |
 | Auth tag | GCM tag from `cipher.getAuthTag()` (hex) |
 
-- **`deriveKey(password, saltHex)`** → `pbkdf2Sync(password, salt, 100000, 32, "sha256")`.
+- **`deriveKeyAsync(password, saltHex, kdf?)`** → Argon2id with the parameters recorded in the envelope (`kdf` field), bounds-checked on read (vault envelopes) or against stricter import ceilings (`.iaexport` files). Legacy PBKDF2 envelopes still derive for unlock and are **transparently upgraded to Argon2id on the next successful unlock** (`kdfNeedsUpgrade` → `upgradeKdf`).
 - **`generateSalt(16)`** → random hex salt.
 - **`encryptString(text, key)`** → fresh 12-byte IV, AES-256-GCM encrypt, return `{ iv, authTag, ciphertext }` (all hex).
 - **`decryptString(ciphertext, key, iv, authTag)`** → sets the auth tag and decrypts; a wrong key or tampered data throws during `final` (GCM integrity check).
 
 The **salt is stored per file** and **reused on re-encryption** so the derived key stays stable across writes for a given password.
 
-> There is no key escrow or recovery. Losing the master password means encrypted data cannot be decrypted.
+> There is no key escrow. An optional recovery code (Settings → Security) seals the vault key to an X25519 public key; without the master password OR the recovery code, encrypted data cannot be decrypted. Creating/removing the code requires the master password.
 
 ---
 
@@ -160,10 +157,10 @@ A crash mid-write therefore never leaves a half-written `vault.json`. `readJson<
 |--------|----------|
 | `isEncryptionEnabled()` | On-disk vault has `encrypted: true`. |
 | `isLocked()` | Encryption enabled **and** no in-memory key. |
-| `unlock(password)` | Derive key from stored salt, decrypt, `JSON.parse` to verify, store key. Returns `false` on failure. |
+| `unlock(password)` | Derive key per the header's recorded KDF, decrypt to verify, store key; upgrade legacy PBKDF2 to Argon2id; reseal any plaintext rows left by an interrupted write. Returns `false` on failure. |
 | `lock()` | Null the in-memory key. |
-| `setupPassword(password)` | Throws if already encrypted; generate salt, derive+store key, re-write vault + vectors encrypted. |
-| `removePassword(password)` | Decrypt with password, re-write both files as **plaintext**, null the key. |
+| `setupPassword(password)` | Throws if already encrypted; generate salt, derive+store key, re-write vault + vectors AND pull companion files (notes/archive/revisions/sessions) into envelopes. Pre-existing plaintext backups are staged to a 24h grace area, not deleted. |
+| `removePassword(password)` | Password-verified decrypt of vault, rows, and companions; re-write everything as **plaintext**, null the key. Refused in `HOSTED=1`. |
 
 `readVault`/`readVectors` decrypt transparently when the on-disk file is encrypted (throwing "Vault is locked" if no key). `writeVault`/`writeVectors` re-encrypt when a key is set or the file was already encrypted (reusing the stored salt), otherwise write plaintext.
 
@@ -242,7 +239,7 @@ IndexArc includes an offline-first, high-precision spelling and live auto-comple
 
 ## Folder scanning & watching
 
-- **`services/folderScan.ts`** (`scanFolder`) recursively walks a folder, reads and extracts text from many file types — `.txt`, `.env`, `.json`, source code, plus `.docx` (mammoth), `.pdf` (pdf-parse), `.xlsx` (xlsx). JSON is flattened. Each file is run through heuristics (or AI per file), candidates are de-duplicated and annotated with source metadata, and a `FolderScanSession` + human-readable **brief** is produced.
+- **`services/folderScan.ts`** (`scanFolder`) recursively walks a folder, reads and extracts text from many file types — `.txt`, `.env`, `.json`, source code, plus `.docx` (mammoth), `.pdf` (pdf-parse), `.xlsx` (ExcelJS) — parsed in an isolated worker with heap/deadline limits, declared+actual zip-size budgets, and no in-process fallback in production/hosted (audit 8.1). JSON is flattened. Each file is run through heuristics (or AI per file), candidates are de-duplicated and annotated with source metadata, and a `FolderScanSession` + human-readable **brief** is produced.
 - **`services/folderWatcher.ts`** (`FolderWatcherManager`) sets up a debounced recursive `fs.watch` per watched folder; changed files are re-scanned and merged into the active review session. `restoreFromStore()` re-attaches watchers on startup.
 - **`services/fsBrowser.ts`** powers the web folder picker: `listFsRoots()` (drive letters on Windows; `/` + home elsewhere) and `listDirectory()` (folders only). **No files are uploaded** — everything is read on the server host.
 
@@ -253,7 +250,7 @@ IndexArc includes an offline-first, high-precision spelling and live auto-comple
 `electron-main.cjs` (main) + `preload.cjs` (bridge).
 
 ### Backend forking
-`startBackendServer()` resolves the resource path and portable root, ensures the data folders exist, then `fork()`s `dist/server.cjs` with env `PORT`, `HOST=127.0.0.1`, `NODE_ENV=production`, `INDEXARC_ROOT`, `INDEXARC_DIST_DIR`. `pollServerAndLoad` polls `GET /api/ping` (up to ~120×400ms) before loading the window.
+`startBackendServer()` resolves the resource path and portable root, ensures the data folders exist, then `utilityProcess.fork()`s `dist/server.cjs` with `NODE_ENV=production`, `INDEXARC_NO_LISTEN=1`, `INDEXARC_ROOT`, `INDEXARC_DIST_DIR`, the pairing token and settings key in env. The child reports its port over `parentPort`; `pollServerAndLoad` polls in-memory `/api/ping` (up to ~120×400ms, token-fingerprint verified) before loading the window. In packaged mode the unpacked `dist/` is hash-verified against the manifest inside `app.asar` first (`shared/verify-dist.cjs`, including an unexpected-files check).
 
 ### Tray & minimize
 `createTray()` builds a tray with **Open** / **Exit**. The window `close` handler calls `preventDefault()` and hides the window (minimize-to-tray) unless `isQuiting` is set. `will-quit` destroys the tray and kills the server child. On non-macOS, `window-all-closed` keeps the app alive in the tray.
@@ -266,7 +263,7 @@ IndexArc includes an offline-first, high-precision spelling and live auto-comple
 - `startOllamaIfNeeded()` runs at app `ready`.
 
 ### Spellcheck & security
-The window enables `spellcheck: true` with `contextIsolation: true`, `nodeIntegration: false`, and the preload script. `preload.cjs` exposes only: `selectFolder`, `isElectron`, `checkOllamaInstalled`, `installOllama`, `startOllama`, `openExternal`.
+The window runs with `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, the preload script, and sender-checked IPC (`shared/ipc-trust.cjs`: only the main window's top frame on the app origin; subframes are refused — including for the quit-flush handshake). `preload.cjs` exposes 24 invoke channels (folder picking, Ollama lifecycle, clipboard, Files-window doc read/write/backups, text encrypt/decrypt, spellcheck, file association, updater) plus token access; every handler goes through the trusted-sender gate.
 
 ---
 
@@ -284,10 +281,10 @@ Authoritative types are in `server/types.ts`; `src/types.ts` mirrors them for th
 `id`, `entry_id`, `text`, `embedding: number[] | null`, `metadata: { name, type, family, value_preview }`.
 
 ### `AppSettings`
-`ai_provider: AIProviderMode`, Ollama base URL + LLM/embed models, per-provider API keys + models (Gemini/OpenAI/Groq/OpenRouter/Anthropic), local OpenAI base/key/model, `ui_language: "en" | "ar"`, `bind_host`, `port`. `DEFAULT_SETTINGS` sets `port: 3000`, `bind_host: "127.0.0.1"`, `ollama_llm_model: "qwen2.5:0.5b"`, etc.
+`ai_provider: AIProviderMode`, Ollama base URL + LLM/embed models, per-provider API keys + models (Gemini/OpenAI/Groq/OpenRouter/Anthropic), local OpenAI base/key/model, `ui_language: "en" | "ar"`, `bind_host`, `port`. `DEFAULT_SETTINGS` sets `port: 3000`, `bind_host: "127.0.0.1"`, `ollama_llm_model: "qwen2.5:7b"`, `ollama_embed_model: "bge-m3"`, etc.
 
 ### `FolderScanSession`
-`id`, `folder_path`, timestamps, `status: review | committed | discarded`, `watching`, `summary`, `processed_files`, `skipped_files`, `candidates: AnalyzeCandidate[]`, `brief`.
+`id`, `folder_path`, timestamps, `status: review | committing | committed | discarded`, `watching`, `summary`, `processed_files`, `skipped_files`, `candidates: AnalyzeCandidate[]`, `brief`, `applied_temp_ids?` (idempotent apply).
 
 ### `WatchedFolder`
 `id`, `path`, `watching`, `last_scan_id?`, `last_scan_at?`, `created_at`.

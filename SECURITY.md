@@ -78,13 +78,14 @@ IndexArc is designed with a **local-first, local-only by default** security post
 
 * **Cipher:** AES-256-GCM with a fresh random 12-byte IV per write and a mandatory 16-byte authentication tag (shorter tags or IVs are rejected on decrypt).
 * **Key Derivation:** Argon2id (64 MiB memory, t=3, p=4 — Bitwarden-aligned), parameters recorded in every envelope and bound-checked on read, so a tampered file cannot weaken derivation. Vaults created before 2.1 used PBKDF2-HMAC-SHA256 (100,000 iterations); they are re-derived to Argon2id transparently on the next successful unlock.
-* **Storage layout (v2):** `data/vault.json` is a small sealed header that serves as the unlock key check. Entries and the semantic index live in `data/vault.db` (SQLite), one row per record, each sealed separately with additional authenticated data `indexarc:v2:<table>:<id>` so a ciphertext cannot be moved to another row. Notes, archive, revisions and scan sessions are separate encrypted JSON files. All of them use one random vault salt, so a single derived key opens them all. See [docs/adr/0001-storage-engine.md](docs/adr/0001-storage-engine.md), including what metadata stays visible at rest (row counts and sizes) and the known limitation that a row rolled back to an older sealed copy is not detected.
-* **Fail-closed:** if a vault was encrypted but its header is missing or unreadable, IndexArc refuses to unlock and refuses to write plaintext. Unreadable files are quarantined, never overwritten.
+* **Storage layout (v2):** `data/vault.json` is a small sealed header that serves as the unlock key check. Entries and the semantic index live in `data/vault.db` (SQLite), one row per record, each sealed separately with additional authenticated data `indexarc:v2:<table>:<id>` so a ciphertext cannot be moved to another row. A keyed row checksum (`rowsum`) detects a row rolled back, removed, or copied in from another vault copy. Notes, archive, revisions and scan sessions are separate encrypted JSON files, each sealed with file-role AAD so envelopes cannot be swapped across files. All of them use one random vault salt, so a single derived key opens them all. See [docs/adr/0001-storage-engine.md](docs/adr/0001-storage-engine.md), including what metadata stays visible at rest (row counts and sizes). Residual: replacing the *entire* data directory with an older consistent copy (wholesale rollback) is not detectable from inside the vault — see `docs/ADR-autonomous-decisions.md` (2026-12-10).
+* **Fail-closed:** if a vault was encrypted but its header is missing or unreadable, IndexArc refuses to unlock and refuses to write plaintext. Unreadable files are quarantined, never overwritten. The same fail-closed rule now covers substitution: tag-less plaintext rows or plaintext protected files found inside an encrypted vault are refused (skipped with a warning / preserved for inspection), never served or re-sealed as legitimate.
 * **Lock State:** Locking zeroes and drops the derived key in the server process and clears decrypted entries, pasted text and notes from the UI. Auto-lock (5 minutes by default, configurable) counts only real user input — background polling does not keep the vault open. Unlocking requires the master password; failed attempts are throttled with an escalating delay.
-* **Locked-state guarantees:** While locked, a holder of the local API token sees metadata only and may change only cosmetic settings. Emergency restores of snapshots that contain unencrypted data are refused until the vault is unlocked.
+* **Locked-state guarantees:** While locked, a holder of the local API token sees metadata only and may change only cosmetic settings. Emergency restores of snapshots that contain unencrypted data are refused until the vault is unlocked, and restoring ANY snapshot into an encrypted vault requires re-entering the master password (throttled) — an unlocked token alone is not enough. In `HOSTED=1`, plaintext snapshots can never be restored.
 * **Clipboard:** Copied secret values are cleared from the clipboard after 45 seconds (only if the clipboard still holds that value).
 * **Cloud API keys at rest:** In packaged builds, provider API keys in `config/settings.json` are wrapped with a key protected by the OS keychain (Electron `safeStorage` / DPAPI). On a machine that can't open that key (a portable copy moved to another PC), the wrapped keys are left untouched and work again on the original machine. Dev/standalone runs keep them in plaintext.
-* **Lost password:** in released builds a lost master password means the data cannot be recovered. A recovery key is being added (see the threat model): whoever holds the recovery code and a copy of the data files can open the vault, so the code must be stored as carefully as the password.
+* **Lost password:** a recovery key is available (Settings → Security; creating AND removing one requires the master password). Whoever holds the recovery code AND a copy of the data files can open the vault, so the code must be stored as carefully as the password. Changing the master password does not revoke the recovery path — only creating a new code or removing it does. Without either the password or the code, the data is unrecoverable.
+* **Password policy:** at least 12 characters, not a known-common password, and not trivially guessable (zxcvbn score ≥ 2) — enforced on the server for set/change paths (`shared/password-policy.ts`). Existing shorter passwords still unlock.
 
 ### 📍 Data outside the portable folder
 
@@ -93,9 +94,9 @@ IndexArc keeps its data in the portable root, with these deliberate exceptions f
 ### 🌐 Network & Process Isolation
 
 * **Process separation:** the Electron shell, the vault server (an Electron `utilityProcess`), and the renderer are separate processes. The renderer runs with `sandbox`, `contextIsolation` and no Node integration, and reaches the shell only through a small set of sender-checked IPC calls. Scanned Office/PDF documents are parsed in a worker thread with memory and time limits.
-* **Localhost Binding:** The vault server binds exclusively to `127.0.0.1` (localhost). It does not accept remote incoming network traffic.
-* **Pairing token:** the shell creates a random 256-bit token at every launch and passes it only to the server process. Every `/api` call must carry it; requests with a foreign `Host` header or `Sec-Fetch-Site: cross-site` are rejected. Before showing any window content, the shell checks that the server on the port proves knowledge of the token.
-* **No Direct UI Storage Access:** The React frontend has no direct permission to read or write disk files or interact directly with raw AI APIs; all calls are mediated by the localhost server over the token-gated API.
+* **Localhost Binding (desktop/standalone default):** the packaged Electron app and standalone server bind `127.0.0.1` only and accept no remote network traffic — the packaged EXE cannot serve a Cloudflare Tunnel (in-process transport only; use the web/Docker build for remote access). **Hosted mode is the deliberate exception:** with `HOSTED=1` the server binds `0.0.0.0` inside its container, reachable only on the private Docker bridge via a Cloudflare Tunnel. Cloudflare Access is necessary but NOT sufficient there — the application token is still required on every call, the host running the container sees plaintext while unlocked (it is part of the TCB), and startup fails closed unless a valid 32-byte settings key is configured (`INDEXARC_SETTINGS_KEY` or `_FILE`). Hosted mode also confines folder scans/usages to `INDEXARC_SCAN_ROOT` and disables the filesystem browser.
+* **Pairing token:** the shell creates a random 256-bit token at every launch and passes it only to the server process. Every `/api` call must carry it; requests with a foreign `Host` header or `Sec-Fetch-Site: cross-site` are rejected. Before showing any window content, the shell checks that the server on the port proves knowledge of the token. **CLI tokens are read-only** (scoped `iax_…` tokens can read secrets by name/label; creating entries via `/api/cli/capture` requires the pairing token, never a CLI token).
+* **No Direct UI Storage Access:** The React frontend has no direct permission to read or write disk files or interact directly with raw AI APIs; all calls are mediated by the token-gated vault server.
 * **AI API Routing:** Credentials for external cloud providers (such as Gemini, Groq, OpenRouter, Anthropic, or custom OpenAI endpoints) are stored locally (OS-wrapped in packaged builds) and injected only during backend API calls. They are never sent back to the frontend UI or exposed in server logs.
 
 ### 🔄 Updates and build integrity
@@ -210,12 +211,15 @@ the vault under an attacker password.
 
 Every `/api` route requires the per-process pairing token (`server/auth.ts`;
 exemptions: `/api/ping`, `/api/auth/bootstrap` in dev builds or with
-`INDEXARC_ALLOW_BOOTSTRAP=1` only,
-`/api/events` with a one-time ticket). Secret-bearing paths (`/api/entries`,
-`/api/analyze`, `/api/folders`, `/api/ask`, `/api/snippets`,
-`/api/scratchpad`, `/api/fs`, `/api/proofread`, `/api/rewrite`,
-`/api/ollama/ensure`) additionally require the vault to be **unlocked**. The
-policy for every route is enforced by `server/route-matrix.test.ts`.
+`INDEXARC_ALLOW_BOOTSTRAP=1` only — disabled in production),
+`/api/events` with a one-time ticket). CLI-token access is read-only and
+limited to `/api/cli/secret` + `/api/cli/env`. Secret-bearing paths
+(`/api/entries`, `/api/analyze`, `/api/folders`, `/api/ask`,
+`/api/snippets`, `/api/scratchpad`, `/api/fs`, `/api/proofread`,
+`/api/rewrite`, `/api/ollama/ensure`, `/api/ollama/warm`,
+`/api/vault/recovery`, `/api/porting`, `/api/cli`) additionally require the
+vault to be **unlocked**. The authoritative per-route policy is
+`server/route-matrix.test.ts` (it enumerates every route).
 
 Deliberately reachable while locked (needed by the pre-unlock UI; safe by
 construction — a token holder learns vault *metadata*, never secret values):
@@ -223,8 +227,9 @@ construction — a token holder learns vault *metadata*, never secret values):
 POST is sticky write-only — an empty key field means "keep stored" — and
 while locked accepts only cosmetic fields: language and font sizes),
 `/api/logs` (redaction policy: ids, never values), `/api/health`,
-`/api/backups` + `/api/emergency*` (metadata only; restore re-locks, and a
-snapshot holding unencrypted data is refused while locked),
+`/api/backups` + `/api/emergency*` (metadata only; restore re-locks,
+requires the master password when the current vault is encrypted, and a
+snapshot holding unencrypted data is refused while locked or in `HOSTED=1`),
 `/api/audit` (hash-chained, ids only), and the spellcheck routes.
 
 Provider API keys may be supplied via environment variables instead of

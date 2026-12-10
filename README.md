@@ -23,7 +23,9 @@
 
 **IndexArc** is a zero-telemetry, portable personal vault and AI intelligence suite built for developers, engineers, operators, and power users. It provides an all-in-one environment to store, organize, query, and refine sensitive API keys, tokens, secrets, environment configs, shell commands, notes, applications, and private knowledge.
 
-Unlike cloud password managers or traditional note apps, **IndexArc keeps vault data local** and stores it next to the executable in a portable directory structure (`data/` + `config/`). Cloud AI providers are optional; they receive processed content only after the user configures a provider and gives cloud consent. You can copy the entire folder onto a USB stick and run it on any computer without leaving traces in system directories or requiring administrator privileges.
+Unlike cloud password managers or traditional note apps, **IndexArc keeps vault data local** and stores it next to the executable in a portable directory structure (`data/` + `config/`). Cloud AI providers are optional; they receive processed content only after the user configures a provider and gives cloud consent. You can copy the entire folder onto a USB stick and run it on any computer without administrator privileges. (Deliberate exceptions to a fully trace-free folder: the vault-root registry pointer + AppData marker, emergency-snapshot directories, and the Chromium profile — see SECURITY.md.)
+
+**Limitations, stated plainly:** there is **no multi-device sync** and **no offline browser vault** (remote use needs the always-on host you set up below; the packaged desktop EXE cannot serve a tunnel). In hosted mode the host decrypts server-side and therefore **sees plaintext while unlocked** — the host is part of your trusted computing base.
 
 ---
 
@@ -54,7 +56,7 @@ Unlike cloud password managers or traditional note apps, **IndexArc keeps vault 
 - **AI Summarized Answers**: When an AI model is active, Ask generates a concise natural-language response directly referencing matching vault entries.
 
 ### 📁 4. Folder Scanner & Directory Watcher
-- **Multi-Format Ingestion**: Recursively scans folders and extracts secrets from `.txt`, `.env`, `.json`, `.docx` (via Mammoth), `.pdf` (via PDF-Parse), `.xlsx` (via SheetJS), and source code files.
+- **Multi-Format Ingestion**: Recursively scans folders and extracts secrets from `.txt`, `.env`, `.json`, `.docx` (via Mammoth), `.pdf` (via PDF-Parse), `.xlsx` (via ExcelJS), and source code files.
 - **Live Folder Watcher**: Monitors designated directories using a debounced `fs.watch` pipeline and automatically flags newly added secrets in review sessions.
 
 ### 📚 5. Library & Duplication Management
@@ -86,8 +88,8 @@ Download the latest release from GitHub or use the pre-built executables:
 ### Option B: Running from Source (Developer Setup)
 
 #### Prerequisites
-- **Node.js**: Version 18.0.0 or higher
-- **npm**: Version 9.0.0 or higher
+- **Node.js**: Version 24 or higher
+- **Rust toolchain** (+ MSVC Build Tools on Windows) for the `vault-core` native addon: run `npm run build:native` once after `npm install` (the `desktop*` scripts do it automatically)
 
 #### Step 1: Clone Repository
 ```bash
@@ -133,7 +135,7 @@ Single-owner remote mode (`HOSTED=1`); no multi-tenant accounts. The trusted hos
    openssl rand -base64 32    # INDEXARC_SETTINGS_KEY
    ```
    `INDEXARC_ALLOWED_HOSTS` is the public hostname; `INDEXARC_PUBLIC_ORIGIN` is `https://<public-hostname>` with no trailing slash. Keep `INDEXARC_ALLOW_BOOTSTRAP=0`. `INDEXARC_SETTINGS_KEY_FILE` can point to a mounted base64 32-byte Docker secret instead of `INDEXARC_SETTINGS_KEY`.
-3. **Vault:** restore or mount the existing encrypted `/app/data`. Unencrypted or incomplete configuration makes startup fail closed. `INDEXARC_EMERGENCY_DIR`, if set, must remain inside `/app/data`. Optional `TRUSTED_PROXY_IPS` is a comma-separated allowlist, never `*`.
+3. **Vault:** restore or mount the existing encrypted data volume at `/app/data`. Note the layout: `INDEXARC_ROOT=/app/data` means vault files live under `/app/data/data/…` inside the volume. Unencrypted or incomplete configuration makes startup fail closed. `INDEXARC_EMERGENCY_DIR`, if set, must remain inside `/app/data`. Optional `TRUSTED_PROXY_IPS` is a comma-separated allowlist, never `*`.
 4. **Run:** `docker compose up -d --build`. The `indexarc-data` and `indexarc-workspace` volumes persist; **no host ports** are published. `cloudflared` reaches `indexarc:3000` on the private bridge. Folder scanning is limited to real directories inside `/workspace`, `/api/fs/list` is disabled, and removing vault encryption is blocked.
 5. **Browser:** open `INDEXARC_PUBLIC_ORIGIN`. Pass Cloudflare Access, then enter `INDEXARC_API_TOKEN` when IndexArc prompts. The token stays in browser memory, not `localStorage`; never put it in URLs. Reload clears it; `clearApiToken()` clears it explicitly.
 
@@ -147,15 +149,15 @@ IndexArc supports **3 AI Operating Modes**:
 1. Install [Ollama](https://ollama.com).
 2. Download recommended models:
    ```bash
-   ollama pull qwen2.5:0.5b
-   ollama pull nomic-embed-text
+   ollama pull qwen2.5:7b   # matches the default `ollama_llm_model`
+   ollama pull bge-m3       # matches the default `ollama_embed_model`
    ```
 3. Open IndexArc **Settings** tab and set AI Provider to **Local (Ollama)**.
 
 ### 2. Cloud API Mode (Gemini, OpenAI, Groq, OpenRouter, Anthropic)
 1. Get an API key from Google AI Studio, OpenAI, Groq, OpenRouter, or Anthropic.
 2. Open IndexArc **Settings** tab, select your cloud provider, and paste your API key.
-3. Keys are stored locally inside `config/settings.json`.
+3. Keys are stored locally inside `config/settings.json` — wrapped under an OS-sealed key in packaged desktop builds, and encrypted with `INDEXARC_SETTINGS_KEY` in hosted mode.
 
 ### 3. Heuristic Mode (No AI Required)
 Without any AI provider configured, IndexArc's built-in **regex & rule heuristic engine** continues to parse `.env` files, API tokens, commands, and notes completely offline.
@@ -204,7 +206,7 @@ IndexArc/                     ← Copy this entire folder for USB portability
 | `INDEXARC_ROOT` | Application directory | Override portable root directory location |
 | `GEMINI_API_KEY` | None | API key override for development |
 | `PORT` | `3000` | HTTP backend server port |
-| `HOST` | `127.0.0.1` | Network binding interface (localhost only) |
+| `HOST` | `127.0.0.1` | Bind interface (loopback default; `HOSTED=1` Docker sets `0.0.0.0` on the private bridge) |
 
 ---
 

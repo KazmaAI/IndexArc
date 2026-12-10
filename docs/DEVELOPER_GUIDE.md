@@ -89,8 +89,9 @@ Runtime-created folders (never committed, excluded from the installer): `data/`,
 
 ## Prerequisites
 
-- **Node.js 18+**
-- Windows 10/11 x64 to build the Windows targets (macOS/Linux need their respective OS or CI).
+- **Node.js 24+** (pinned by `engines` in package.json and `.nvmrc`)
+- **Rust toolchain** (pinned by `rust-toolchain.toml`) + MSVC Build Tools on Windows — required once to build the `vault-core` native addon: `npm run build:native` (produces `native/vault-core.node`). CI builds it in every job that needs it; a fresh checkout cannot build/test the packaged app without this step. `npm run desktop*` scripts run it for you.
+- Windows 10/11 x64 to build the Windows targets (macOS builds are experimental/host-arch only — see README).
 - Optional: [Ollama](https://ollama.com) and/or a cloud AI key for AI features.
 
 ```bash
@@ -106,12 +107,13 @@ npm install
 | `npm run dev` | Runs `tsx server.ts` — Express + Vite middleware at <http://127.0.0.1:3000>. Hot reload for the UI. |
 | `npm run build` | `vite build` (UI → `dist/`) then esbuild bundles `server.ts` → `dist/server.cjs`. |
 | `npm start` | Runs the built server (`node dist/server.cjs`). |
-| `npm run lint` | `tsc --noEmit` — type-check the whole project (there is no separate ESLint). |
+| `npm run lint` | `tsc --noEmit` + `tsc -p tsconfig.electron.json` — type-checks app, server, shared CJS, Electron, e2e, scripts and bin (there is no separate ESLint). |
 | `npm test` | Unit and integration tests (Vitest). `npm run test:coverage` adds the server coverage gate. |
-| `npm run test:e2e` | Electron end-to-end test (Playwright). Run `npm run build` first. |
+| `npm run test:e2e` | Builds first, then runs the Playwright Electron e2e suite (files window, vault lifecycle). |
 | `npm run bench` | Performance budgets at 10k entries ([server/perf.bench.ts](../server/perf.bench.ts)): unlock, list, p95 save/update/delete and p95 Ask. Fails when a budget is exceeded; CI runs it on every push. |
 | `npm run desktop` | Build, then launch the Electron shell (dev). Uses an isolated `.desktop-sandbox/` vault so your real data is untouched. |
-| `npm run desktop:win` | Build + electron-builder → portable `.exe` + NSIS installer. |
+| `npm run build:native` | Build `crates/vault-core` → `native/vault-core.node` (Rust). Required before first packaged build/test run. |
+| `npm run desktop:win` | Native build + web/server build + dist check (incl. bundle budget) + electron-builder → portable `.exe` + NSIS installer. |
 | `npm run desktop:pack` | Unpacked Windows folder only (`dist-desktop/win-unpacked/`). |
 | `npm run clean` | Remove `dist/` and `dist-desktop/`. |
 
@@ -196,13 +198,13 @@ Tailwind **v4** via `@tailwindcss/vite`. There is no `tailwind.config` — theme
 
 ## Backend (server/)
 
-Routes are declared in **`server.ts`** and delegate to services. See the [API Reference](./API_REFERENCE.md) for the full endpoint list.
+Routes live in **`server/routes/*.ts`** (one module per area), mounted by `server/app.ts` (embedded in `server.ts` for the TCP modes); services do the work. The gating policy for every route is enumerated in `server/route-matrix.test.ts`. See the [API Reference](./API_REFERENCE.md) for the full endpoint list.
 
 | File | Responsibility |
 |------|----------------|
 | `paths.ts` | Resolve the portable root (`getAppRoot`) and create the folder layout (`ensurePortableLayout`). |
 | `store.ts` | `VaultStore`: atomic JSON persistence, encryption/lock, entries CRUD, vectors, watched folders, scan sessions, **backups**. |
-| `crypto.ts` | AES-256-GCM: `deriveKey` (PBKDF2), `generateSalt`, `encryptString`, `decryptString`. |
+| `crypto.ts` | AES-256-GCM: `deriveKeyAsync` (Argon2id current; PBKDF2 legacy read/upgrade only), `generateSalt`, `encryptString`, `decryptString`, envelope helpers. |
 | `logs.ts` | In-memory ring buffer (max 300) mirrored to console. |
 | `types.ts` | Authoritative backend types + `DEFAULT_SETTINGS`. |
 | `ai/heuristics.ts` | LLM-free regex extraction + query expansion (the always-on fallback). |
@@ -219,8 +221,8 @@ The server is bundled to a single **`dist/server.cjs`** so packaged builds need 
 
 ## Electron shell
 
-- **`electron-main.cjs`** — main process. Resolves the portable root (with registry/marker persistence + migration safety), `fork()`s the server, creates the window after `/api/ping`, manages the **tray** and minimize-to-tray, provides **Ollama IPC** (`check-ollama-installed`, `install-ollama`, `start-ollama`, `open-external`), and enables **spellcheck**.
-- **`preload.cjs`** — exposes a minimal, safe `window.electronAPI` via `contextBridge`: `selectFolder`, `isElectron`, `checkOllamaInstalled`, `installOllama`, `startOllama`, `openExternal`.
+- **`electron-main.cjs`** — main process (Electron 44, hardened: sandbox, contextIsolation, no Node integration, CSP, fuses, ASAR integrity). Resolves the portable root, `utilityProcess.fork()`s the server with in-memory transport (`INDEXARC_NO_LISTEN=1` — the packaged EXE never opens a TCP port and **cannot serve a Cloudflare Tunnel**; use the standalone/Docker build for remote access), creates the window after the token-fingerprint `/api/ping`, manages the **tray**, Ollama IPC, and the Files window (whose DOCX/XLSX parsing runs in a worker thread, never on the main thread).
+- **`preload.cjs`** — exposes `window.electronAPI` via `contextBridge`: 24 sender-checked invoke channels (folder picking, Ollama lifecycle, clipboard, doc read/write/backups, text crypto, spellcheck, file association, updater) plus the in-memory API token. Every handler verifies the caller is the main window's top frame on the app origin (`shared/ipc-trust.cjs`).
 
 Details in [Architecture → Electron shell](./ARCHITECTURE.md#electron-shell).
 
@@ -241,7 +243,7 @@ A typical end-to-end change touches these layers in order:
 1. **Types** — add/adjust interfaces in `server/types.ts` (authoritative), then mirror in `src/types.ts`.
 2. **Persistence** — if data is stored, add methods to `VaultStore` (`server/store.ts`) and, if a new file is needed, extend `ensurePortableLayout` in `server/paths.ts`.
 3. **Service logic** — put non-trivial logic in a `server/services/*.ts` module.
-4. **Route** — add the Express endpoint in `server.ts`. Decide whether it belongs behind the vault-lock middleware (`app.use` prefixes: `/api/entries`, `/api/analyze`, `/api/folders`, `/api/ask`, `/api/snippets`).
+4. **Route** — add the endpoint to the matching `server/routes/*.ts` module (mounted in `server/app.ts`). Decide its lock policy: add the prefix to `protectedPaths` in `server/app.ts` if it needs an unlocked vault, and record the policy in `server/route-matrix.test.ts` (the matrix test fails until every route has an explicit policy).
 5. **Frontend** — call the endpoint from the relevant component/`App.tsx`, add UI, and register any new nav tab in the `Tab` type + sidebar.
 6. **i18n** — add EN + AR strings in `src/utils/i18n.ts`.
 7. **Electron (if needed)** — add an IPC handler in `electron-main.cjs` and expose it in `preload.cjs` + `src/global.d.ts`.
@@ -258,7 +260,7 @@ A typical end-to-end change touches these layers in order:
 - **Zero-Secrets Compliance:** Never hardcode secrets, API keys, passwords, or personal credentials anywhere in tracked code or logs. Always use local `.env` files for developer overrides and adhere strictly to the guidelines in [SECURITY.md](../SECURITY.md).
 - **Never log full secret values.** Mask in the UI (`maskValue`) and avoid writing secrets to logs.
 - **Atomic writes** for any on-disk state (use `VaultStore` / `atomicWrite`).
-- **Localhost only** — the server must bind `127.0.0.1`.
+- **Loopback by default** — desktop/standalone binds `127.0.0.1` only; `HOSTED=1` (Docker, private bridge, tunnel-only) is the documented exception. Never expose the standalone server on a LAN interface.
 - Keep the **frontend free of direct filesystem/AI access**; go through the API.
 
 ---
@@ -284,11 +286,13 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 ## Testing & verification
 
-There is currently **no automated test suite**. Verification relies on:
+There IS an automated test suite — use it, and add tests with your change:
 
-1. `npm run lint` (`tsc --noEmit`) — must pass with exit code 0.
-2. `node --check electron-main.cjs` and `node --check preload.cjs` after editing the Electron files.
-3. Manual smoke test: `npm run dev`, then hit `GET /api/ping` (expect `{"status":"ok"}`) and `GET /api/status` (confirm `portable_root`, provider state, and vault `stats`).
-4. For desktop changes: `npm run desktop` (dev shell, isolated sandbox) or a full `npm run desktop:win` build.
+1. `npm run lint` — must pass with exit code 0 (type-checks everything shipped).
+2. `npx vitest run` — the full Vitest suite (server, shared, routes, components; 650+ tests at time of writing). Never run `vitest` without `run` (watch mode holds the terminal). `npm run test:coverage` adds coverage gates.
+3. `cargo test --manifest-path crates/vault-core/Cargo.toml --locked` — native addon tests.
+4. `npx playwright test` (or `npm run test:e2e`, which builds first) — Electron e2e: Files window edit/save/history, XLSX viewer, vault lock/restart persistence.
+5. `npm run bench` — performance budgets (10k entries); CI runs it.
+6. `node --check electron-main.cjs` and `node --check preload.cjs` after editing the Electron files (also covered by lint).
 
-When you add substantial logic, consider adding lightweight tests — but keep the toolchain minimal and consistent with the existing setup.
+Manual smoke still matters for editor feel (undo isolation, spellcheck geometry, ghost text): `npm run desktop` (dev shell, isolated sandbox) or a full `npm run desktop:win` build. Tests must use temporary roots/fixtures only — never a real vault.
