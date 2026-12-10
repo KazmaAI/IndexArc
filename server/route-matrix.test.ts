@@ -122,7 +122,7 @@ const POLICY: Record<string, Policy> = {
   "POST /api/proofread": "token+unlocked",
   "POST /api/autocomplete": "token",
   "POST /api/ollama/ensure": "token+unlocked",
-  "POST /api/ollama/warm": "token",
+  "POST /api/ollama/warm": "token+unlocked",
   "POST /api/ask": "token+unlocked",
   "POST /api/rewrite": "token+unlocked",
 

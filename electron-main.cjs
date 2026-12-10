@@ -1932,9 +1932,9 @@ function requestRendererFlush(timeoutMs) {
     };
     /** @param {import("electron").IpcMainEvent} e */
     const onFlushComplete = (e) => {
-      // Only the main window may end the flush wait early; anyone else
-      // could otherwise cut the save of the last keystrokes short.
-      if (mainWindow && !mainWindow.isDestroyed() && e.sender === mainWindow.webContents) finish();
+      // Full sender-frame trust (same gate as invoke IPC): a subframe in the
+      // main window must not end the flush wait early and lose last keystrokes.
+      if (isTrustedSender(e)) finish();
       else console.log('[security] Ignored "flush-complete" from an untrusted sender');
     };
     ipcMain.on("flush-complete", onFlushComplete);
@@ -1970,7 +1970,7 @@ function requestDocsFlush(timeoutMs) {
     };
     /** @param {import("electron").IpcMainEvent} e */
     const onDone = (e) => {
-      if (docWindow && !docWindow.isDestroyed() && e.sender === docWindow.webContents) finish();
+      if (isTrustedSender(e)) finish();
     };
     ipcMain.on("docs-flush-complete", onDone);
     const timer = setTimeout(finish, timeoutMs);
