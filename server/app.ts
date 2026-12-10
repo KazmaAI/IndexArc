@@ -39,6 +39,7 @@ export const protectedPaths = [
   "/api/proofread",
   "/api/rewrite",
   "/api/ollama/ensure",
+  "/api/ollama/warm",
   // Recovery-key status / create / remove. NOT /api/vault/recover (the
   // locked-state "forgot password" entry point, a different path).
   "/api/vault/recovery",

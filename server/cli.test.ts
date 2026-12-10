@@ -127,10 +127,16 @@ describe("R6.1 CLI access", () => {
       ["GET", "/api/settings"],
       ["POST", "/api/porting/export"],
       ["POST", "/api/vault/lock"],
+      ["POST", "/api/cli/capture"],
     ] as const) {
       expect((await call(m, p, { bearer: token, body: m === "POST" ? { name: "x", password: PASSWORD, format: "env" } : undefined })).status, `${m} ${p}`).toBe(401);
     }
     expect((await call("GET", "/api/cli/secret?name=STRIPE_SECRET", { bearer: "iax_" + "A".repeat(43) })).status).toBe(401);
+    // Capture creates entries: pairing token only, never a CLI token.
+    const cap = await call("POST", "/api/cli/capture", { bearer: token, body: { text: "should-not-land" } });
+    expect(cap.status).toBe(401);
+    const capOk = await call("POST", "/api/cli/capture", { pairing: true, body: { text: "should-not-land" } });
+    expect(capOk.status).toBe(200);
   });
 
   it("a digest planted in the token file does not authorise", async () => {

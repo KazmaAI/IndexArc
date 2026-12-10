@@ -279,7 +279,23 @@ export async function warmOllamaEmbed(settings: AppSettings): Promise<boolean> {
   }
 }
 
+const pullsInFlight = new Map<string, Promise<boolean>>();
+
 export async function pullOllamaModel(
+  settings: AppSettings,
+  modelName: string,
+  onProgress?: (msg: string) => void
+): Promise<boolean> {
+  const existing = pullsInFlight.get(modelName);
+  if (existing) return existing;
+  const run = pullOllamaModelOnce(settings, modelName, onProgress).finally(() => {
+    pullsInFlight.delete(modelName);
+  });
+  pullsInFlight.set(modelName, run);
+  return run;
+}
+
+async function pullOllamaModelOnce(
   settings: AppSettings,
   modelName: string,
   onProgress?: (msg: string) => void

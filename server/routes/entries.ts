@@ -15,6 +15,7 @@ import { envKey, findAppKey, normalizeAppName, normalizeEnvName, sameName } from
 export function entriesRoutes(ctx: RouteContext) {
   const r = Router();
   const { store } = ctx;
+  void ctx;
   // Each candidate in a bulk save can trigger an embedding round-trip —
   // cap the batch so one 2 MB body can't enqueue thousands of them.
   const MAX_SAVE_ITEMS = 200;
@@ -169,8 +170,14 @@ export function entriesRoutes(ctx: RouteContext) {
     if (!gate) return; // no recordFailure/recordSuccess: shared master-password oracle state stays untouched
     const entry = store.getEntry(req.params.id);
     if (!entry) return res.status(404).json({ error: "Not found" });
+    // Verification discloses the credential to its provider: require the
+    // same cloud-egress consent as every other outbound AI call.
+    if (!store.getSettings().ai_cloud_consent) {
+      return res.status(403).json({ error: "Cloud verification is off — enable cloud AI consent in Settings → AI to test keys." });
+    }
     const { verifySecret } = await import("../verifySecret.js");
     const verification = await verifySecret(entry.value);
+    ctx.audit?.log("secret.verify", `entry ${entry.id.slice(0, 8)} status=${verification.status} valid=${verification.valid}`);
     res.json(verification);
   });
 

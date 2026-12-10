@@ -9,9 +9,21 @@ interface CacheEntry { keys: Map<string, crypto.KeyObject>; fetchedAt: number; u
 const JWKS_CACHE_MS = 60_000;
 const FETCH_TIMEOUT_MS = 5_000;
 const CLOCK_SKEW_SECONDS = 30;
+/** Minimum interval between forced (unknown-kid) refreshes. */
+const FORCED_REFRESH_MIN_MS = 60_000;
+/** How long an unknown kid stays negatively cached after a forced refresh. */
+const UNKNOWN_KID_TTL_MS = 60_000;
 let cache: CacheEntry | null = null;
+let refreshInFlight: Promise<Map<string, crypto.KeyObject>> | null = null;
+let lastForcedRefreshAt = 0;
+const unknownKids = new Map<string, number>();
 
-export function clearCloudflareAccessCache(): void { cache = null; }
+export function clearCloudflareAccessCache(): void {
+  cache = null;
+  refreshInFlight = null;
+  lastForcedRefreshAt = 0;
+  unknownKids.clear();
+}
 
 function b64url(value: string): Buffer {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("invalid base64url");
@@ -26,9 +38,7 @@ function jwtParts(jwt: string): { header: any; payload: any; signature: Buffer; 
   return { header, payload, signature: b64url(parts[2]), signedContent: `${parts[0]}.${parts[1]}` };
 }
 
-async function refreshJwks(url: string, force = false): Promise<Map<string, crypto.KeyObject>> {
-  const now = Date.now();
-  if (!force && cache?.url === url && now - cache.fetchedAt < JWKS_CACHE_MS) return cache.keys;
+async function fetchJwks(url: string): Promise<Map<string, crypto.KeyObject>> {
   const response = await fetch(url, { method: "GET", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "error" });
   if (!response.ok) throw new Error("JWKS unavailable");
   const body = await response.json() as Jwks;
@@ -37,16 +47,33 @@ async function refreshJwks(url: string, force = false): Promise<Map<string, cryp
     if (jwk.kty !== "RSA" || !jwk.kid || jwk.alg && jwk.alg !== "RS256" || jwk.use && jwk.use !== "sig" || !jwk.n || !jwk.e) continue;
     try { keys.set(jwk.kid, crypto.createPublicKey({ key: jwk, format: "jwk" })); } catch { /* ignore malformed key */ }
   }
-  cache = { keys, fetchedAt: now, url };
+  cache = { keys, fetchedAt: Date.now(), url };
   return keys;
+}
+
+async function refreshJwks(url: string, force = false): Promise<Map<string, crypto.KeyObject>> {
+  const now = Date.now();
+  if (!force && cache?.url === url && now - cache.fetchedAt < JWKS_CACHE_MS) return cache.keys;
+  if (force && cache?.url === url && now - lastForcedRefreshAt < FORCED_REFRESH_MIN_MS) return cache.keys;
+  // Single-flight: concurrent callers share one outbound fetch.
+  refreshInFlight ??= fetchJwks(url).finally(() => { refreshInFlight = null; });
+  if (force) lastForcedRefreshAt = now;
+  return refreshInFlight;
 }
 
 async function keyForKid(url: string, kid: string): Promise<crypto.KeyObject | null> {
   let keys = await refreshJwks(url);
   let key = keys.get(kid);
-  if (key) return key;
-  keys = await refreshJwks(url, true); // key rotation / unknown kid → refetch
+  if (key) {
+    unknownKids.delete(kid);
+    return key;
+  }
+  const missedAt = unknownKids.get(kid);
+  if (missedAt && Date.now() - missedAt < UNKNOWN_KID_TTL_MS) return null;
+  keys = await refreshJwks(url, true); // key rotation / unknown kid → refetch (damped)
   key = keys.get(kid);
+  if (!key) unknownKids.set(kid, Date.now());
+  else unknownKids.delete(kid);
   return key ?? null;
 }
 

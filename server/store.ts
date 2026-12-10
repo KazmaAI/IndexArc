@@ -131,7 +131,7 @@ function atomicWrite(filePath: string, data: string | Buffer) {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const tmp = path.join(dir, `.${path.basename(filePath)}.${process.pid}.tmp`);
-  const fd = fs.openSync(tmp, "w");
+  const fd = fs.openSync(tmp, "w", 0o600);
   try {
     fs.writeFileSync(fd, data);
     fs.fsyncSync(fd);
@@ -914,7 +914,7 @@ export class VaultStore {
       for (const [target, data] of writes) {
         const tmp = path.join(path.dirname(target), `.${path.basename(target)}.commit.tmp`);
         plan.push({ tmp, target });
-        const fd = fs.openSync(tmp, "w");
+        const fd = fs.openSync(tmp, "w", 0o600);
         try {
           fs.writeFileSync(fd, data);
           fs.fsyncSync(fd);
@@ -2119,7 +2119,7 @@ export class VaultStore {
         this._integrityKeyBuf = crypto.randomBytes(32);
         try {
           fs.mkdirSync(path.dirname(this.paths.manifestKeyFile), { recursive: true });
-          fs.writeFileSync(this.paths.manifestKeyFile, this._integrityKeyBuf.toString("hex"), "utf-8");
+          fs.writeFileSync(this.paths.manifestKeyFile, this._integrityKeyBuf.toString("hex"), { encoding: "utf-8", mode: 0o600 });
         } catch {}
       }
     }
@@ -3421,7 +3421,7 @@ export class VaultStore {
         const dir = path.dirname(file);
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.restore.tmp`);
-        const fd = fs.openSync(tmp, "w");
+        const fd = fs.openSync(tmp, "w", 0o600);
         try {
           fs.writeFileSync(fd, Buffer.from(b64, "base64"));
           fs.fsyncSync(fd);

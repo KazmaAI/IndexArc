@@ -114,12 +114,12 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 - [x] **5.1 Standalone bootstrap.** Require development mode or explicit `INDEXARC_ALLOW_BOOTSTRAP=1`; `start` script sets production.
 - [x] **5.2 Hosted settings key.** `HOSTED=1` requires a valid base64 32-byte settings key (env or file); Compose file alternative works without dummy env.
 - [x] **5.3 KDF semaphore.** Serialize `verifyMasterPassword` with key ops (max 1–2 derivations); tighter import KDF ceilings.
-- [-] **5.4 CLI capture scope.** CLI tokens read-only again, or capture explicitly pairing-token-only with tests/docs.
-- [ ] **5.5 Secret-verify consent/audit.** Gate on `ai_cloud_consent`; audit kind+id only.
-- [ ] **5.6 Ollama warm lock.** `/api/ollama/warm` requires unlocked vault; single-flight pulls.
-- [ ] **5.7 IPC flush frame checks.** `flush-complete`/`docs-flush-complete` use full sender-frame trust.
-- [ ] **5.8 File modes.** Restrictive modes for atomic temp files, manifest key.
-- [ ] **5.9 JWKS damping.** Single-flight refresh + forced-refresh interval + negative cache.
+- [x] **5.4 CLI capture scope.** CLI tokens read-only again, or capture explicitly pairing-token-only with tests/docs.
+- [x] **5.5 Secret-verify consent/audit.** Gate on `ai_cloud_consent`; audit kind+id only.
+- [x] **5.6 Ollama warm lock.** `/api/ollama/warm` requires unlocked vault; single-flight pulls.
+- [x] **5.7 IPC flush frame checks.** `flush-complete`/`docs-flush-complete` use full sender-frame trust.
+- [x] **5.8 File modes.** Restrictive modes for atomic temp files, manifest key.
+- [x] **5.9 JWKS damping.** Single-flight refresh + forced-refresh interval + negative cache.
 
 ## Decisions
 

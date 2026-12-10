@@ -129,6 +129,26 @@ async function api(flags, method, p, body) {
     const runtime = readRuntime();
     if (runtime?.pipe) return pipeRequest(runtime.pipe, method, p, body);
   }
+  // Capture writes a triage entry; CLI tokens are read-only (server/auth.ts).
+  // Send the pairing token when the user provided one explicitly.
+  if (p === "/api/cli/capture" && process.env.INDEXARC_PAIRING_TOKEN) {
+    const url = serverUrl(flags) + p;
+    let res;
+    try {
+      res = await fetch(url, {
+        method,
+        headers: { "x-indexarc-token": process.env.INDEXARC_PAIRING_TOKEN.trim(), ...(body ? { "Content-Type": "application/json" } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch {
+      throw new CliError(`Cannot reach IndexArc at ${serverUrl(flags)}. Is the app running?`);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 423) throw new CliError("The vault is locked. Unlock IndexArc and try again.", EXIT.locked);
+    if (res.status === 401) throw new CliError("Capture requires the desktop pairing token (INDEXARC_PAIRING_TOKEN), not a read-only CLI token.", EXIT.auth);
+    if (!res.ok) throw new CliError(data.error || `Request failed (${res.status})`);
+    return data;
+  }
   const url = serverUrl(flags) + p;
   const token = readToken();
   let res;
