@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import type { VaultEntry } from "./types.js";
+import { configuredScanRoot, isHosted } from "./hosted.js";
 
 // Secret hygiene (R6.3): expiry dates, rotation reminders, and "where is this
 // key used" — a bounded local search of the user's watched folders.
@@ -86,31 +87,79 @@ export interface UsageResult {
   usages: Usage[];
   scanned_files: number;
   truncated: boolean;
+  /** Roots actually scanned (after hosted scan-root filtering). */
+  roots: number;
+  /** Roots dropped by hosted scan-root enforcement (0 outside HOSTED=1). */
+  roots_dropped: number;
+}
+
+function pathInside(childReal: string, rootReal: string): boolean {
+  const rel = path.relative(rootReal, childReal);
+  return rel === "" || (!rel.startsWith(`..${path.sep}`) && rel !== ".." && !path.isAbsolute(rel));
 }
 
 /**
- * Find files under `roots` that contain `value`. Bounded by file count,
- * file size, hit count and a deadline; binary files are skipped. Synchronous
- * on purpose (the value never leaves this process; no worker message).
+ * Audit 8.4: in HOSTED=1 every scan root must realpath-resolve inside
+ * INDEXARC_SCAN_ROOT; out-of-root roots are dropped (never scanned, paths
+ * never returned). Local mode accepts roots as-is. Fail closed when the
+ * scan root itself is unconfigured/unreadable in hosted mode.
  */
-export function findUsages(
+function filterUsagesRoots(roots: string[]): { accepted: string[]; dropped: number; scanRootReal: string | null } {
+  if (!isHosted()) return { accepted: roots, dropped: 0, scanRootReal: null };
+  const scanRoot = configuredScanRoot();
+  if (!scanRoot) return { accepted: [], dropped: roots.length, scanRootReal: null };
+  let scanRootReal: string;
+  try {
+    scanRootReal = fs.realpathSync(scanRoot);
+  } catch {
+    return { accepted: [], dropped: roots.length, scanRootReal: null };
+  }
+  const accepted: string[] = [];
+  let dropped = 0;
+  for (const r of roots) {
+    try {
+      if (pathInside(fs.realpathSync(r), scanRootReal)) accepted.push(r);
+      else dropped++;
+    } catch {
+      dropped++;
+    }
+  }
+  return { accepted, dropped, scanRootReal };
+}
+
+const yieldToLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+/**
+ * Find files under `roots` that contain `value`. Bounded by file count,
+ * file size, hit count and a deadline; binary files are skipped. Async and
+ * chunked (yields to the event loop between file batches) so a 10s scan
+ * cannot freeze the server (audit 8.4). Symlinked dirs/files are skipped;
+ * in HOSTED=1 roots and subdirs must stay inside INDEXARC_SCAN_ROOT.
+ */
+export async function findUsages(
   value: string,
   roots: string[],
   limits: { maxFiles?: number; maxHits?: number; deadlineMs?: number } = {}
-): UsageResult {
+): Promise<UsageResult> {
   const maxFiles = limits.maxFiles ?? 20_000;
   const maxHits = limits.maxHits ?? 100;
   const deadline = Date.now() + (limits.deadlineMs ?? 10_000);
   const needle = Buffer.from(value, "utf8");
+  const { accepted, dropped, scanRootReal } = filterUsagesRoots([...new Set(roots)]);
   const usages: Usage[] = [];
   let scanned = 0;
   let truncated = false;
-  const stack = [...roots];
+  let sinceYield = 0;
+  const stack = [...accepted];
   const seen = new Set<string>();
   while (stack.length) {
     if (scanned >= maxFiles || usages.length >= maxHits || Date.now() > deadline) {
       truncated = true;
       break;
+    }
+    if (sinceYield >= 200) {
+      sinceYield = 0;
+      await yieldToLoop();
     }
     const dir = stack.pop()!;
     let ents: fs.Dirent[];
@@ -124,8 +173,17 @@ export function findUsages(
     }
     for (const ent of ents) {
       const p = path.join(dir, ent.name);
+      if (ent.isSymbolicLink()) continue;
       if (ent.isDirectory()) {
-        if (!SKIP_DIRS.has(ent.name)) stack.push(p);
+        if (SKIP_DIRS.has(ent.name)) continue;
+        if (scanRootReal) {
+          try {
+            if (!pathInside(fs.realpathSync(p), scanRootReal)) continue;
+          } catch {
+            continue;
+          }
+        }
+        stack.push(p);
         continue;
       }
       if (!ent.isFile()) continue;
@@ -141,6 +199,7 @@ export function findUsages(
         continue;
       }
       scanned++;
+      sinceYield++;
       if (buf.subarray(0, 8000).includes(0)) continue; // binary
       let at = buf.indexOf(needle);
       while (at >= 0 && usages.length < maxHits) {
@@ -151,5 +210,5 @@ export function findUsages(
       }
     }
   }
-  return { usages, scanned_files: scanned, truncated };
+  return { usages, scanned_files: scanned, truncated, roots: accepted.length, roots_dropped: dropped };
 }

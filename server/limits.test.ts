@@ -106,6 +106,33 @@ describe("egress routing", () => {
     expect(calls.filter((u) => !/127\.0\.0\.1|localhost/.test(u))).toEqual([]);
   });
 
+  it("a slow probe for host A cannot poison host B's cache (audit 8.6)", async () => {
+    const counts = new Map<string, number>();
+    vi.stubGlobal("fetch", async (url: any) => {
+      const u = String(url);
+      counts.set(u, (counts.get(u) || 0) + 1);
+      const slow = u.includes("slow-a.example.net");
+      await new Promise((r) => setTimeout(r, slow ? 120 : 10));
+      return new Response(
+        JSON.stringify({ models: [{ name: slow ? "model-a" : "model-b" }] }),
+        { headers: { "content-type": "application/json" } }
+      );
+    });
+    const A = mk({ ollama_base_url: "https://slow-a.example.net:11434", ai_cloud_consent: true });
+    const B = mk({ ollama_base_url: "https://fast-b.example.net:11434", ai_cloud_consent: true });
+    const [ra, rb] = await Promise.all([checkOllama(A, true), checkOllama(B, true)]);
+    expect(ra.models).toEqual(["model-a"]);
+    expect(rb.models).toEqual(["model-b"]);
+    // B finished last-started but first-finished — its result is the cached one.
+    const rb2 = await checkOllama(B);
+    expect(rb2.models).toEqual(["model-b"]);
+    expect(counts.get("https://fast-b.example.net:11434/api/tags")).toBe(1);
+    // A was never cached (its probe finished after B took over the base) → re-probes.
+    const ra2 = await checkOllama(A);
+    expect(ra2.models).toEqual(["model-a"]);
+    expect(counts.get("https://slow-a.example.net:11434/api/tags")).toBe(2);
+  });
+
   it("embed_provider_override wins over the caller's LLM provider", async () => {
     const s = mk({ ai_provider: "auto", embed_provider_override: "local", gemini_api_key: "AIza-test", ai_cloud_consent: true });
     await embedText(s, "harmless", "api");

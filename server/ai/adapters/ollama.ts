@@ -28,6 +28,17 @@ export async function checkOllama(
   if (cleanBase.includes("localhost")) candidates.push(cleanBase.replace("localhost", "127.0.0.1"));
   else if (cleanBase.includes("127.0.0.1")) candidates.push(cleanBase.replace("127.0.0.1", "localhost"));
 
+  // Audit 8.6: cache assignment is guarded by the base captured at probe
+  // start — a slow probe for host A finishing after the user switched to
+  // host B must not poison B's cache entry.
+  const cacheIfCurrent = (result: { online: boolean; models: string[] }) => {
+    if (lastOllamaCheckBase === cleanBase) {
+      lastOllamaCheck = result;
+      lastOllamaCheckTime = Date.now();
+    }
+    return result;
+  };
+
   for (const url of candidates) {
     try {
       const res = await fetch(`${url}/api/tags`, {
@@ -36,19 +47,15 @@ export async function checkOllama(
       });
       if (res.ok) {
         const data = await readJsonCapped<{ models?: { name: string }[] }>(res, 256_000);
-        lastOllamaCheck = {
+        return cacheIfCurrent({
           online: true,
           models: (data.models || []).map((m) => m.name),
-        };
-        lastOllamaCheckTime = Date.now();
-        return lastOllamaCheck;
+        });
       }
     } catch {}
   }
 
-  lastOllamaCheck = { online: false, models: [] };
-  lastOllamaCheckTime = Date.now();
-  return lastOllamaCheck;
+  return cacheIfCurrent({ online: false, models: [] });
 }
 
 /** Structured output (paste analysis). */

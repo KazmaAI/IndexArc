@@ -134,15 +134,17 @@ export function entriesRoutes(ctx: RouteContext) {
   // "Where is this key used": search watched folders (and the entry's own
   // source file's folder) for the value. Local only; paths are returned,
   // never file contents.
-  r.get("/:id/usages", (req, res) => {
+  r.get("/:id/usages", wrapAsync(async (req, res) => {
     const e = store.getEntry(req.params.id);
     if (!e) return res.status(404).json({ error: "Not found" });
     if (!e.value || e.value.length < 6) return res.status(400).json({ error: "Value too short to search for reliably" });
     const roots = store.listWatchedFolders().map((f) => f.path);
     if (e.source_file) roots.push(path.dirname(e.source_file));
-    if (!roots.length) return res.json({ usages: [], scanned_files: 0, truncated: false, roots: 0 });
-    res.json({ ...findUsages(e.value, [...new Set(roots)]), roots: new Set(roots).size });
-  });
+    if (!roots.length) return res.json({ usages: [], scanned_files: 0, truncated: false, roots: 0, roots_dropped: 0 });
+    // HOSTED=1: findUsages drops roots outside INDEXARC_SCAN_ROOT and
+    // reports them in roots_dropped — paths outside the root never leak.
+    res.json(await findUsages(e.value, roots));
+  }));
 
   r.get("/:id", (req, res) => {
     const e = store.getEntry(req.params.id);

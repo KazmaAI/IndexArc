@@ -108,6 +108,16 @@ describe("password-manager formats", () => {
       ["DB & cache API token", "tok-1"],
     ]);
   });
+
+  it("KeePass XML: out-of-range character references fail with a clear 400-grade error (audit 8.8)", async () => {
+    const xml = `<KeePassFile><Root><Group><Entry>
+      <String><Key>Title</Key><Value>x</Value></String>
+      <String><Key>Password</Key><Value>bad&#999999999999;ref</Value></String>
+    </Entry></Group></Root></KeePassFile>`;
+    await expect(parseImport(xml)).rejects.toThrow(/Invalid XML character reference/);
+    const surrogate = xml.replace("999999999999", "55296"); // &#55296; = lone surrogate U+D800
+    await expect(parseImport(surrogate)).rejects.toThrow(/Invalid XML character reference/);
+  });
 });
 
 describe("encrypted IndexArc export", () => {

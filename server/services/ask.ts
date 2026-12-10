@@ -15,6 +15,19 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+// Audit 8.5: the same needles recur for every entry — memoize their
+// compiled regexes instead of constructing one per entry per term.
+const tokenReCache = new Map<string, RegExp>();
+function tokenReFor(n: string): RegExp {
+  let re = tokenReCache.get(n);
+  if (!re) {
+    if (tokenReCache.size >= 128) tokenReCache.clear();
+    re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(n)}(?:[^a-z0-9]|$)`, "i");
+    tokenReCache.set(n, re);
+  }
+  return re;
+}
+
 /** True if needle appears as a whole token/word in haystack (not a tiny substring). */
 function hasToken(haystack: string, needle: string): boolean {
   const n = needle.trim().toLowerCase();
@@ -24,8 +37,7 @@ function hasToken(haystack: string, needle: string): boolean {
   // multi-word: allow contiguous phrase
   if (n.includes(" ")) return h.includes(n);
   // single token: word boundary (also treat _ - . / as separators)
-  const re = new RegExp(`(?:^|[^a-z0-9])${escapeRegExp(n)}(?:[^a-z0-9]|$)`, "i");
-  return re.test(h);
+  return tokenReFor(n).test(h);
 }
 
 /**
@@ -198,10 +210,20 @@ export async function askVault(
   query: string,
   limit = 10
 ): Promise<{ results: AskResultItem[]; answer?: string; provider_used: string; mode: string }> {
-  const q = query.trim();
+  // Audit 8.5 bounds: clamp limit (route clamps too), cap query + terms so
+  // a giant body cannot force unbounded scoring work.
+  const lim = Math.max(1, Math.min(100, Math.floor(Number(limit) || 10)));
+  const q = query.trim().slice(0, 2000);
   if (!q) return { results: [], provider_used: "none", mode: "empty" };
 
-  const terms = expandQueryTerms(q);
+  const terms = expandQueryTerms(q).slice(0, 32);
+  const lockedNow = () => {
+    try {
+      return store.isLocked();
+    } catch {
+      return true;
+    }
+  };
   const entries = store.listEntries();
   const scored: (AskResultItem & { keywordHits: number; semantic: number })[] = entries.map(
     (entry) => {
@@ -261,7 +283,9 @@ export async function askVault(
   const SEMANTIC_FLOOR = 0.42; // ignore weak cosine noise
   const SEMANTIC_STRONG = 0.58; // pure-semantic allowed only above this
 
-  if (active !== "heuristic") {
+  // Audit 8.5: recheck the lock before every provider stage — a lock
+  // mid-Ask must stop further egress, not just entry reads.
+  if (active !== "heuristic" && !lockedNow()) {
     try {
       // Only the user-typed query is embedded here — never entry values.
       // embedText resolves the effective embed provider (pin-aware) and its
@@ -307,11 +331,11 @@ export async function askVault(
       return false;
     })
     .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
+    .slice(0, lim)
     .map(({ entry, score, match_reason }) => ({ entry, score, match_reason }));
 
   let answer: string | undefined = undefined;
-  if (active !== "heuristic" && results.length > 0) {
+  if (active !== "heuristic" && results.length > 0 && !lockedNow()) {
     try {
       const topMatches = results.slice(0, 5);
       // EGRESS RULE (audit H2): secret values and note bodies are only ever

@@ -244,7 +244,15 @@ function xmlText(s: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_m, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#(\d+);/g, (_m, d) => {
+      // Audit 8.8: range-check before fromCodePoint (it throws RangeError
+      // past U+10FFFF; surrogates are equally invalid in XML text).
+      const n = Number(d);
+      if (!Number.isInteger(n) || n < 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) {
+        throw new Error(`Invalid XML character reference "&#${d};" in KeePass export`);
+      }
+      return String.fromCodePoint(n);
+    })
     .replace(/&amp;/g, "&");
 }
 

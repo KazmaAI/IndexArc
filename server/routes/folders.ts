@@ -160,8 +160,17 @@ export function foldersRoutes(ctx: RouteContext) {
     const parked = [];
     let discarded = 0;
 
+    // Audit 8.5: idempotent apply. temp_ids saved by an earlier (possibly
+    // failed) attempt are persisted on the session after EACH save, so a
+    // retry after a mid-loop failure never duplicates entries.
+    const applied = new Set<string>(session.applied_temp_ids || []);
+    const persistApplied = () =>
+      store.updateScanSession(req.params.id, { applied_temp_ids: [...applied] });
+
     try {
       for (const c of session.candidates) {
+        if (store.isLocked()) throw new Error("Vault locked during apply");
+        if (c.temp_id && applied.has(c.temp_id)) continue;
         const decision = c.decision || "pending";
         if (decision === "discard") {
           discarded++;
@@ -189,6 +198,10 @@ export function foldersRoutes(ctx: RouteContext) {
         });
         if (entry.status === "saved") saved.push(entry);
         else parked.push(entry);
+        if (c.temp_id) {
+          applied.add(c.temp_id);
+          persistApplied();
+        }
       }
     } catch (e: any) {
       // Roll the claim back so the user can retry instead of a session
@@ -247,7 +260,7 @@ export function fsRoutes(_ctx: RouteContext) {
   // NOTE: the old `GET /roots` duplicate was removed (audit AUD-022) — the
   // frontend opens the picker via /list with an empty path, which already
   // returns the root listing.
-  r.get("/list", (req, res) => {
+  r.get("/list", async (req, res) => {
     if (isHosted()) return res.status(404).json({ error: "Not available in hosted mode" });
     try {
       const dirPath = String(req.query.path || "").trim();
@@ -262,7 +275,7 @@ export function fsRoutes(_ctx: RouteContext) {
           })),
         });
       }
-      res.json(listDirectory(dirPath));
+      res.json(await listDirectory(dirPath));
     } catch (e: any) {
       res.status(400).json({ error: e.message });
     }

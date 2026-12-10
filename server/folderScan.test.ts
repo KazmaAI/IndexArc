@@ -158,6 +158,51 @@ describe("walkFiles traversal budgets", () => {
     expect(files).toEqual([path.join(tmpDir, ".env")]);
   });
 
+  it("does not descend into a junction pointing outside the root (audit 8.3)", async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-junction-out-"));
+    try {
+      fs.writeFileSync(path.join(outside, "secret.env"), "TOKEN=outside");
+      fs.writeFileSync(path.join(tmpDir, "inside.txt"), "x");
+      let made = true;
+      try {
+        fs.symlinkSync(outside, path.join(tmpDir, "escape"), "junction");
+      } catch {
+        made = false; // platform without junction permission — skip gracefully
+      }
+      if (made) {
+        const { files } = await walkFiles(tmpDir);
+        expect(files).not.toContain(path.join(tmpDir, "escape", "secret.env"));
+        expect(files).toContain(path.join(tmpDir, "inside.txt"));
+      }
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("skips symlinked files inside the root (audit 8.3)", async () => {
+    const outsideFile = path.join(os.tmpdir(), `indexarc-outside-${Date.now()}.env`);
+    fs.writeFileSync(outsideFile, "TOKEN=outside");
+    try {
+      fs.symlinkSync(outsideFile, path.join(tmpDir, "linked.env"));
+      fs.writeFileSync(path.join(tmpDir, "real.env"), "TOKEN=inside");
+      const { files } = await walkFiles(tmpDir);
+      expect(files).not.toContain(path.join(tmpDir, "linked.env"));
+      expect(files).toContain(path.join(tmpDir, "real.env"));
+    } finally {
+      fs.rmSync(outsideFile, { force: true });
+    }
+  });
+
+  it("extractText refuses to read through a symlink (audit 8.3)", async () => {
+    const target = path.join(tmpDir, "target.txt");
+    fs.writeFileSync(target, "hello");
+    const link = path.join(tmpDir, "link.txt");
+    fs.symlinkSync(target, link);
+    const r = await extractText(link);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/symbolic link/i);
+  });
+
   it("does not follow symlinked directories", async () => {
     const real = path.join(tmpDir, "real");
     fs.mkdirSync(real);

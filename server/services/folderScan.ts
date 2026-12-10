@@ -134,15 +134,40 @@ function isProbablyBinary(buf: Buffer): boolean {
   return n > 0 && weird / n > 0.3;
 }
 
+/**
+ * Audit 8.3: symlink-refusing, handle-based capped read. lstat first
+ * (symlinks skipped), then fstat + bounded reads on the SAME open handle —
+ * the size check and the bytes therefore describe the same file object,
+ * and a file growing mid-read cannot exceed cap+1 bytes in memory.
+ */
+async function readCappedViaHandle(filePath: string, cap: number): Promise<Buffer> {
+  const lst = await fs.promises.lstat(filePath);
+  if (lst.isSymbolicLink()) throw new Error("Symbolic link skipped");
+  const fh = await fs.promises.open(filePath, "r");
+  try {
+    const st = await fh.stat();
+    if (!st.isFile()) throw new Error("Not a file");
+    const toRead = Math.min(st.size, cap + 1);
+    const buf = Buffer.alloc(toRead);
+    let off = 0;
+    while (off < toRead) {
+      const { bytesRead } = await fh.read(buf, off, toRead - off, off);
+      if (bytesRead === 0) break;
+      off += bytesRead;
+    }
+    return buf.subarray(0, off);
+  } finally {
+    await fh.close().catch(() => {});
+  }
+}
+
 async function readTextFile(filePath: string): Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
   try {
-    const stat = await fs.promises.stat(filePath);
-    if (!stat.isFile()) return { ok: false, reason: "Not a file" };
-    if (stat.size === 0) return { ok: false, reason: "Empty file" };
-    if (stat.size > MAX_FILE_BYTES) {
-      return { ok: false, reason: `Too large (${Math.round(stat.size / 1024)}KB > ${MAX_FILE_BYTES / 1024}KB limit)` };
+    const buf = await readCappedViaHandle(filePath, MAX_FILE_BYTES);
+    if (buf.length === 0) return { ok: false, reason: "Empty file" };
+    if (buf.length > MAX_FILE_BYTES) {
+      return { ok: false, reason: `Too large (${Math.round(buf.length / 1024)}KB > ${MAX_FILE_BYTES / 1024}KB limit)` };
     }
-    const buf = await fs.promises.readFile(filePath);
     if (isProbablyBinary(buf)) return { ok: false, reason: "Binary / non-text file" };
     let text = buf.toString("utf-8");
     // strip BOM
@@ -323,11 +348,10 @@ export async function extractText(
     const kind = ext as DocKind;
     const label = kind.slice(1).toUpperCase();
     try {
-      const stat = await fs.promises.stat(filePath);
-      if (stat.size === 0) return { ok: false, reason: "Empty file" };
-      if (stat.size > MAX_DOC_BYTES)
-        return { ok: false, reason: `Too large (${Math.round(stat.size / 1024 / 1024)}MB)` };
-      const buf = await fs.promises.readFile(filePath);
+      const buf = await readCappedViaHandle(filePath, MAX_DOC_BYTES);
+      if (buf.length === 0) return { ok: false, reason: "Empty file" };
+      if (buf.length > MAX_DOC_BYTES)
+        return { ok: false, reason: `Too large (${Math.round(buf.length / 1024 / 1024)}MB)` };
       if (kind !== ".pdf") {
         const zipProblem = zipBudgetProblem(buf);
         if (zipProblem) return { ok: false, reason: zipProblem };
@@ -381,12 +405,28 @@ const MAX_DIRS = 4000;
 
 const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+async function realpathOrNull(p: string): Promise<string | null> {
+  try {
+    return await fs.promises.realpath(p);
+  } catch {
+    return null;
+  }
+}
+
+function isInsideRoot(rootReal: string, candidateReal: string): boolean {
+  const rel = path.relative(rootReal, candidateReal);
+  return rel === "" || (!rel.startsWith(`..${path.sep}`) && rel !== ".." && !path.isAbsolute(rel));
+}
+
 export async function walkFiles(
   rootDir: string
 ): Promise<{ files: string[]; truncated: boolean }> {
   const out: string[] = [];
   let dirsVisited = 0;
   let truncated = false;
+  // Audit 8.3: containment anchor. The root itself may be a user-chosen
+  // symlink/junction; everything BELOW it must stay inside its realpath.
+  const rootReal = (await realpathOrNull(rootDir)) || path.resolve(rootDir);
 
   const walk = async (dir: string, depth: number): Promise<void> => {
     if (out.length >= MAX_FILES) return;
@@ -409,11 +449,14 @@ export async function walkFiles(
         break;
       }
       const full = path.join(dir, ent.name);
-      // NOTE: Dirent.isDirectory/isFile are false for symlinks — symlinked
-      // files/dirs are skipped (never followed), which is the traversal-safe
-      // behavior for a secret scanner.
+      // Audit 8.3: never follow links — not symlinks (Dirent reports them
+      // neither file nor dir) and not Windows junctions (which CAN report
+      // as directories). Explicit skip plus realpath containment below.
+      if (ent.isSymbolicLink()) continue;
       if (ent.isDirectory()) {
         if (isIgnoredDirName(ent.name)) continue;
+        const subReal = await realpathOrNull(full);
+        if (!subReal || !isInsideRoot(rootReal, subReal)) continue;
         await walk(full, depth + 1);
       } else if (ent.isFile()) {
         out.push(full);
@@ -454,7 +497,28 @@ export interface ScanOptions {
   watching?: boolean;
 }
 
-export async function scanFolder(
+/**
+ * Audit 8.5 single-flight: concurrent scans of the same folder share one
+ * run (CI double-clicks / SSE retries must not fork duplicate sessions).
+ */
+const scansInFlight = new Map<string, Promise<FolderScanSession>>();
+
+export function scanFolder(
+  store: VaultStore,
+  settings: AppSettings,
+  options: ScanOptions
+): Promise<FolderScanSession> {
+  const key = path.resolve(options.folderPath.trim());
+  const existing = scansInFlight.get(key);
+  if (existing) return existing;
+  const run = scanFolderImpl(store, settings, options).finally(() => {
+    scansInFlight.delete(key);
+  });
+  scansInFlight.set(key, run);
+  return run;
+}
+
+async function scanFolderImpl(
   store: VaultStore,
   settings: AppSettings,
   options: ScanOptions
@@ -488,6 +552,9 @@ export async function scanFolder(
   let provider_used = "heuristic";
 
   for (const filePath of allFiles) {
+    // Audit 8.5: stop the moment the vault locks — no further file reads or
+    // provider calls against a locked vault.
+    if (store.isLocked()) throw new Error("Vault locked during scan — scan aborted");
     // Yield between files so a 500-file scan interleaves with other requests.
     await yieldToEventLoop();
     const name = path.basename(filePath);

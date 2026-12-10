@@ -337,7 +337,7 @@ export function aiRoutes(ctx: RouteContext) {
         store,
         store.getSettings(),
         query,
-        Number(req.body?.limit) || 12
+        Math.max(1, Math.min(100, Math.floor(Number(req.body?.limit) || 12)))
       );
       res.json(result);
     } catch (e: any) {

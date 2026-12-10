@@ -233,6 +233,8 @@ export interface FolderScanSession {
   skipped_files: SkippedFile[];
   candidates: AnalyzeCandidate[];
   brief: string;
+  /** Audit 8.5: temp_ids already saved by a (possibly failed) apply — retries skip them. */
+  applied_temp_ids?: string[];
 }
 
 export interface WatchedFolder {

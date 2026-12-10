@@ -92,30 +92,52 @@ export async function indexEntry(
 }
 
 let reindexRunning: Promise<number> | null = null;
+/** Audit 8.6: newest settings seen mid-run — one queued rerun consumes it. */
+let reindexQueuedSettings: AppSettings | null = null;
+
+async function runReindexPass(store: VaultStore, settings: AppSettings): Promise<number> {
+  let done = 0;
+  const entries = store.isLocked() ? [] : store.listEntries();
+  addLog("AI_EMBED", `Re-indexing ${entries.length} entr${entries.length === 1 ? "y" : "ies"} for ${embedModelId(settings, await resolveActiveProvider(settings))}`);
+  for (const entry of entries) {
+    if (store.isLocked()) break;
+    await indexEntry(store, settings, entry);
+    done++;
+  }
+  return done;
+}
 
 /**
  * Re-embeds every entry after the embedding model/provider changed — old
  * vectors live in another model's space and would only add noise. Single
  * flight, sequential (one provider call at a time), stops if the vault locks.
+ * Audit 8.6: if settings change mid-run, ONE rerun with the newest settings
+ * is queued instead of silently finishing in the old embedding space.
  */
 export function reindexAllEntries(store: VaultStore, settings: AppSettings): Promise<number> {
-  if (reindexRunning) return reindexRunning;
+  if (reindexRunning) {
+    reindexQueuedSettings = settings;
+    return reindexRunning;
+  }
   reindexRunning = (async () => {
-    let done = 0;
+    let total = 0;
     try {
-      const entries = store.isLocked() ? [] : store.listEntries();
-      addLog("AI_EMBED", `Re-indexing ${entries.length} entr${entries.length === 1 ? "y" : "ies"} for ${embedModelId(settings, await resolveActiveProvider(settings))}`);
-      for (const entry of entries) {
-        if (store.isLocked()) break;
-        await indexEntry(store, settings, entry);
-        done++;
+      let current = settings;
+      for (;;) {
+        total += await runReindexPass(store, current);
+        const queued = reindexQueuedSettings;
+        reindexQueuedSettings = null;
+        if (!queued) break;
+        addLog("AI_EMBED", "Settings changed mid-reindex — rerunning with newest settings");
+        current = queued;
       }
     } catch (e: any) {
       addLog("AI_EMBED", `Re-index stopped: ${e.message}`);
     } finally {
       reindexRunning = null;
+      reindexQueuedSettings = null;
     }
-    return done;
+    return total;
   })();
   return reindexRunning;
 }
