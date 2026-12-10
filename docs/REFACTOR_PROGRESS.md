@@ -140,6 +140,19 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 7.
 - [x] **7.4 Protected-note AI guard.** Token-shingle/Jaccard overlap vs protected tabs; conservative short-text handling for cloud.
 - [x] **7.5 LanguageTool deadline/policy.** ~10s overall deadline, bounded concurrency/batching, locked policy in route matrix, capped LT response accumulation.
 
+## Audit remediation — Phase 8 — backend robustness and path containment
+
+Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 8.
+
+- [x] **8.1 Document parsing bounds.** Worker required in production/hosted (in-process only dev/test); cap extracted text; verify actual inflated bytes while streaming.
+- [x] **8.2 Files-window parsing out of main.** DOCX/XLSX via worker/utility path with timeout; stat size pre-check.
+- [ ] **8.3 Folder-walk containment.** Skip symlinks; realpath every subdir inside scan root; handle+fstat capped reads.
+- [ ] **8.4 Hosted usages scan-root.** Realpath-assert findUsages roots inside `INDEXARC_SCAN_ROOT`; async/chunked scan.
+- [ ] **8.5 Long-operation guards.** Lock recheck in ask/scan/apply; scan single-flight + deadline; folder apply idempotent per `temp_id`; Ask limit clamped.
+- [ ] **8.6 Concurrency caches.** Reindex generation counter rerun; Ollama check cache per-baseUrl atomic.
+- [ ] **8.7 Filesystem browser bounds.** Async listing capped (2,000) + truncation flag.
+- [ ] **8.8 Import parser hardening.** XML entity range-check with 400s (KDF ceilings landed in 5.3).
+
 ## Decisions
 
 - Phase 7.5 locked policy: spellcheck routes stay token-only reachable while locked (deliberate, documented in `server/app.ts` + route-matrix). Rationale: endpoints serve only client-supplied words and local dictionaries; public-LT egress remains separately opt-in (`languagetool_enabled`). The deadline/concurrency/cap hardening is the substantive fix.

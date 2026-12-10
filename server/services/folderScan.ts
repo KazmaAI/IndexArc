@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
+import { createInflateRaw } from "zlib";
 import type { VaultStore } from "../store.js";
 import type {
   AnalyzeCandidate,
@@ -173,12 +174,16 @@ export function isIgnoredDirName(name: string): boolean {
 export const MAX_ZIP_UNCOMPRESSED_BYTES = 64 * 1024 * 1024;
 const MAX_ZIP_ENTRIES = 5000;
 
-/**
- * Sums the declared uncompressed sizes from a zip's central directory.
- * Returns a reason string when the archive is malformed, ZIP64 (never
- * produced by Office for files this small), or over budget; null when OK.
- */
-export function zipBudgetProblem(buf: Buffer): string | null {
+interface ZipEntryInfo {
+  name: string;
+  method: number;
+  compressedSize: number;
+  declaredSize: number;
+  localOffset: number;
+}
+
+/** Parses the central directory; returns an error string or the entries. */
+function parseZipCentral(buf: Buffer): string | ZipEntryInfo[] {
   // End-of-central-directory record: last 22 bytes + up to 64 KB comment.
   const min = Math.max(0, buf.length - 22 - 0xffff);
   let eocd = -1;
@@ -193,17 +198,92 @@ export function zipBudgetProblem(buf: Buffer): string | null {
   const cdOffset = buf.readUInt32LE(eocd + 16);
   if (count === 0xffff || cdOffset === 0xffffffff) return "ZIP64 documents are not supported";
   if (count > MAX_ZIP_ENTRIES) return `Too many parts (${count})`;
-  let total = 0;
+  const entries: ZipEntryInfo[] = [];
   let p = cdOffset;
   for (let n = 0; n < count; n++) {
     if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) return "Corrupt zip directory";
-    const size = buf.readUInt32LE(p + 24);
-    if (size === 0xffffffff) return "ZIP64 documents are not supported";
-    total += size;
+    const declaredSize = buf.readUInt32LE(p + 24);
+    if (declaredSize === 0xffffffff) return "ZIP64 documents are not supported";
+    const nameLen = buf.readUInt16LE(p + 28);
+    entries.push({
+      method: buf.readUInt16LE(p + 10),
+      compressedSize: buf.readUInt32LE(p + 20),
+      declaredSize,
+      localOffset: buf.readUInt32LE(p + 42),
+      name: buf.toString("utf8", p + 46, p + 46 + nameLen),
+    });
+    p += 46 + nameLen + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+  }
+  return entries;
+}
+
+/**
+ * Sums the declared uncompressed sizes from a zip's central directory.
+ * Returns a reason string when the archive is malformed, ZIP64 (never
+ * produced by Office for files this small), or over budget; null when OK.
+ */
+export function zipBudgetProblem(buf: Buffer): string | null {
+  const entries = parseZipCentral(buf);
+  if (typeof entries === "string") return entries;
+  let total = 0;
+  for (const e of entries) {
+    total += e.declaredSize;
     if (total > MAX_ZIP_UNCOMPRESSED_BYTES) {
       return `Expands beyond ${MAX_ZIP_UNCOMPRESSED_BYTES / 1024 / 1024}MB — refusing (possible zip bomb)`;
     }
-    p += 46 + buf.readUInt16LE(p + 28) + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+  }
+  return null;
+}
+
+/**
+ * Audit 8.1: declared sizes can lie. Streams every entry through inflate
+ * counting ACTUAL output bytes, aborting the moment the cumulative budget
+ * is exceeded — memory stays bounded regardless of the declared sizes.
+ * Runs after zipBudgetProblem (the cheap declared-size fast path).
+ */
+export async function verifyZipInflatedSize(buf: Buffer, maxBytes: number): Promise<string | null> {
+  const entries = parseZipCentral(buf);
+  if (typeof entries === "string") return entries;
+  let total = 0;
+  for (const e of entries) {
+    // Locate the entry data via its local header.
+    if (e.localOffset + 30 > buf.length || buf.readUInt32LE(e.localOffset) !== 0x04034b50) {
+      return "Corrupt zip directory";
+    }
+    const dataStart = e.localOffset + 30 + buf.readUInt16LE(e.localOffset + 26) + buf.readUInt16LE(e.localOffset + 28);
+    const dataEnd = dataStart + e.compressedSize;
+    if (dataEnd > buf.length) return "Corrupt zip entry (truncated)";
+    if (e.method === 0) {
+      total += e.compressedSize;
+      if (total > maxBytes) return `Expands beyond ${maxBytes} bytes — refusing (possible zip bomb)`;
+      continue;
+    }
+    if (e.method !== 8) return `Unsupported zip compression method (${e.method})`;
+    const data = buf.subarray(dataStart, dataEnd);
+    let inflated: number;
+    try {
+      inflated = await new Promise<number>((resolve, reject) => {
+        const inf = createInflateRaw();
+        let count = 0;
+        let over = false;
+        inf.on("data", (chunk: Buffer) => {
+          count += chunk.length;
+          if (!over && total + count > maxBytes) {
+            over = true;
+            inf.destroy();
+            reject(new Error("over-budget"));
+          }
+        });
+        inf.on("end", () => resolve(count));
+        inf.on("error", reject);
+        inf.end(data);
+      });
+    } catch (err: any) {
+      if (err?.message === "over-budget") return `Expands beyond ${maxBytes} bytes — refusing (possible zip bomb)`;
+      return `Zip entry ${e.name} failed to inflate`;
+    }
+    total += inflated;
+    if (total > maxBytes) return `Expands beyond ${maxBytes} bytes — refusing (possible zip bomb)`;
   }
   return null;
 }
@@ -251,6 +331,9 @@ export async function extractText(
       if (kind !== ".pdf") {
         const zipProblem = zipBudgetProblem(buf);
         if (zipProblem) return { ok: false, reason: zipProblem };
+        // Declared sizes can lie — verify against actual inflated bytes.
+        const inflatedProblem = await verifyZipInflatedSize(buf, MAX_ZIP_UNCOMPRESSED_BYTES);
+        if (inflatedProblem) return { ok: false, reason: inflatedProblem };
       }
       return await parseDocument(kind, buf);
     } catch (e: any) {

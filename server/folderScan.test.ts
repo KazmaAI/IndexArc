@@ -2,11 +2,101 @@ import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from
 import fs from "fs";
 import path from "path";
 import os from "os";
-import { walkFiles, extractText } from "./services/folderScan.js";
+import { walkFiles, extractText, verifyZipInflatedSize, zipBudgetProblem } from "./services/folderScan.js";
+import { deflateRawSync } from "zlib";
 
 // AUD-017 regression: the walk used to be synchronous and unbounded in
 // directories/depth — MAX_FILES only capped COLLECTED files, so scanning a
 // deep or directory-heavy tree froze the server's event loop to exhaustion.
+/** Minimal zip builder (one deflated entry) with a forgeable declared size. */
+function buildZip(entryName: string, data: Buffer, declaredUncompressed?: number): Buffer {
+  const compressed = deflateRawSync(data);
+  const nameBuf = Buffer.from(entryName, "utf8");
+  const declared = declaredUncompressed ?? data.length;
+
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4); // version needed
+  local.writeUInt16LE(8, 8); // method: deflate
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(declared, 22);
+  local.writeUInt16LE(nameBuf.length, 26);
+
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(compressed.length, 20);
+  central.writeUInt32LE(declared, 24);
+  central.writeUInt16LE(nameBuf.length, 28);
+  central.writeUInt32LE(0, 42); // local header offset
+
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(46 + nameBuf.length, 12);
+  eocd.writeUInt32LE(30 + nameBuf.length + compressed.length, 16);
+
+  return Buffer.concat([local, nameBuf, compressed, central, nameBuf, eocd]);
+}
+
+describe("zip inflated-size verification (audit 8.1)", () => {
+  it("honest small zip passes both declared and actual checks", async () => {
+    const buf = buildZip("word/document.xml", Buffer.from("<w>hello</w>"));
+    expect(zipBudgetProblem(buf)).toBeNull();
+    expect(await verifyZipInflatedSize(buf, 64 * 1024)).toBeNull();
+  });
+
+  it("lying central directory (declared small, inflates huge) is refused on actual bytes", async () => {
+    const buf = buildZip("word/document.xml", Buffer.from("A".repeat(200_000)), 10);
+    // Declared sizes look innocent...
+    expect(zipBudgetProblem(buf)).toBeNull();
+    // ...but actual inflated bytes blow the budget.
+    const problem = await verifyZipInflatedSize(buf, 64 * 1024);
+    expect(problem).toMatch(/Expands beyond/);
+  });
+
+  it("extractText refuses a lying zip before parsing", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-liezip-"));
+    try {
+      const p = path.join(dir, "evil.docx");
+      fs.writeFileSync(p, buildZip("word/document.xml", Buffer.from("A".repeat(70 * 1024 * 1024)), 10));
+      const r = await extractText(p);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.reason).toMatch(/Expands beyond/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
+describe("parseDocument bounds (audit 8.1)", () => {
+  it("capExtractedText truncates with a marker past the cap", async () => {
+    const { capExtractedText, MAX_EXTRACTED_TEXT_CHARS } = await import("./services/docParse.js");
+    const big = "x".repeat(MAX_EXTRACTED_TEXT_CHARS + 1000);
+    const capped = capExtractedText(big);
+    expect(capped.length).toBeLessThanOrEqual(MAX_EXTRACTED_TEXT_CHARS + 64);
+    expect(capped).toContain("[truncated");
+    expect(capExtractedText("short")).toBe("short");
+  });
+
+  it("production mode fails closed when no worker bundle exists", async () => {
+    const { parseDocument } = await import("./services/docParse.js");
+    const prev = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      const r = await parseDocument(".pdf", Buffer.from("x"), { workerPath: null });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.reason).toMatch(/worker unavailable/i);
+    } finally {
+      if (prev === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prev;
+    }
+  });
+});
+
 describe("walkFiles traversal budgets", () => {
   let tmpDir: string;
 

@@ -14,6 +14,13 @@ export type DocKind = ".docx" | ".pdf" | ".xlsx";
 export const PARSER_TIMEOUT_MS = 30_000;
 /** Heap ceiling for the parse worker (old generation). */
 export const PARSER_HEAP_MB = 512;
+/** Extracted-text ceiling (audit 8.1): bounded in worker AND parent. */
+export const MAX_EXTRACTED_TEXT_CHARS = 5_000_000;
+
+export function capExtractedText(text: string): string {
+  if (text.length <= MAX_EXTRACTED_TEXT_CHARS) return text;
+  return `${text.slice(0, MAX_EXTRACTED_TEXT_CHARS)}\n[truncated — extracted text exceeded ${MAX_EXTRACTED_TEXT_CHARS} character cap]`;
+}
 
 /** Rejects when `work` takes longer than `ms`; the caller reports a skip. */
 export function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
@@ -26,6 +33,24 @@ export function withTimeout<T>(work: Promise<T>, ms: number, label: string): Pro
 }
 
 const LABEL: Record<DocKind, string> = { ".docx": "DOCX", ".pdf": "PDF", ".xlsx": "XLSX" };
+
+export type DocxHtmlResult =
+  | { ok: true; text: string; html: string }
+  | { ok: false; reason: string };
+
+/** DOCX → sanitized-later HTML + raw text (Files window). Runs in the parse worker. */
+export async function parseDocxHtmlInProcess(buf: Buffer): Promise<DocxHtmlResult> {
+  try {
+    const htmlRes = await withTimeout(mammoth.convertToHtml({ buffer: buf }), PARSER_TIMEOUT_MS, "DOCX html");
+    const textRes = await withTimeout(mammoth.extractRawText({ buffer: buf }), PARSER_TIMEOUT_MS, "DOCX parse");
+    const html = htmlRes.value || "";
+    const text = (textRes.value || "").trim();
+    if (!html && !text) return { ok: false, reason: "No extractable text" };
+    return { ok: true, text: capExtractedText(text), html: capExtractedText(html) };
+  } catch (e: any) {
+    return { ok: false, reason: `DOCX read failed: ${e.message}` };
+  }
+}
 
 /** Parses in the current thread. Size and zip-budget checks happen before this. */
 export async function parseDocumentInProcess(kind: DocKind, buf: Buffer): Promise<ParseResult> {
@@ -63,7 +88,7 @@ export async function parseDocumentInProcess(kind: DocKind, buf: Buffer): Promis
       });
       text = parts.join("\n").trim();
     }
-    return text ? { ok: true, text } : { ok: false, reason: "No extractable text" };
+    return text ? { ok: true, text: capExtractedText(text) } : { ok: false, reason: "No extractable text" };
   } catch (e: any) {
     return { ok: false, reason: `${LABEL[kind]} read failed: ${e.message}` };
   }
@@ -94,7 +119,17 @@ export function parseDocument(
   opts: { workerPath?: string | null; timeoutMs?: number; heapMb?: number } = {}
 ): Promise<ParseResult> {
   const workerPath = opts.workerPath === undefined ? bundledWorkerPath() : opts.workerPath;
-  if (!workerPath) return parseDocumentInProcess(kind, buf);
+  if (!workerPath) {
+    // Audit 8.1 fail-closed: in production/hosted there is NO in-process
+    // fallback — a hostile file must never reach a parser on the server's
+    // own heap just because the bundle is missing. Dev/test keeps the
+    // convenient in-process path.
+    const productionLike = process.env.NODE_ENV === "production" || process.env.HOSTED === "1";
+    if (productionLike) {
+      return Promise.resolve({ ok: false, reason: "Document parser worker unavailable (fail-closed)" });
+    }
+    return parseDocumentInProcess(kind, buf);
+  }
   const timeoutMs = opts.timeoutMs ?? PARSER_TIMEOUT_MS + 5_000;
   const label = LABEL[kind];
 
@@ -122,7 +157,11 @@ export function parseDocument(
       () => finish({ ok: false, reason: `${label} parse timed out after ${Math.round(timeoutMs / 1000)}s` }),
       timeoutMs
     );
-    worker.on("message", (r: ParseResult) => finish(r));
+    worker.on("message", (r: ParseResult) => {
+      // Parent-side cap: do not trust the worker's own bound.
+      if (r && r.ok && typeof r.text === "string") finish({ ok: true, text: capExtractedText(r.text) });
+      else finish(r);
+    });
     worker.on("error", (e: any) =>
       finish({
         ok: false,

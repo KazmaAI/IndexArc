@@ -1633,6 +1633,61 @@ function loadDocWhenReady(win, attempts = 0) {
   void verifyAndLoad(win, true);
 }
 
+/** Cap text handed to the renderer (audit 8.2 — worker caps too; belt+braces).
+ * @param {any} s @param {number} [max] */
+function capDocText(s, max = 5_000_000) {
+  return typeof s === "string" && s.length > max ? s.slice(0, max) : s || "";
+}
+
+function findParseWorkerPath() {
+  const candidates = [
+    process.env.INDEXARC_DIST_DIR ? path.join(process.env.INDEXARC_DIST_DIR, "parse-worker.cjs") : null,
+    path.join(__dirname, "dist", "parse-worker.cjs"),
+  ].filter(Boolean);
+  for (const p of candidates) {
+    try { if (p && fs.existsSync(p)) return p; } catch {}
+  }
+  return null;
+}
+
+/**
+ * Audit 8.2: DOCX/XLSX parsing runs in the bundled parse WORKER thread,
+ * never on Electron main's thread — a hostile file must not hang or crash
+ * the shell, and the timeout terminates the worker mid-parse. Returns the
+ * worker's result, or null when unavailable/failed/over time (caller
+ * decides dev fallback vs fail-closed).
+ * @param {string} kind @param {string} mode @param {string} filePath
+ */
+function parseDocViaUtility(kind, mode, filePath) {
+  return new Promise((resolve) => {
+    const workerPath = findParseWorkerPath();
+    if (!workerPath) return resolve(null);
+    let worker;
+    try {
+      const { Worker } = require("worker_threads");
+      worker = new Worker(path.resolve(workerPath), {
+        argv: [JSON.stringify({ kind, mode, filePath })],
+      });
+    } catch {
+      return resolve(null);
+    }
+    let settled = false;
+    /** @param {any} v */
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { void worker.terminate(); } catch {}
+      resolve(v);
+    };
+    const timer = setTimeout(() => done(null), 30_000);
+    timer.unref?.();
+    worker.on("message", (m) => done(m));
+    worker.on("error", () => done(null));
+    worker.on("exit", () => done(null));
+  });
+}
+
 /** @param {string} filePath */
 async function readDocFile(filePath) {
   let root = "";
@@ -1649,25 +1704,38 @@ async function readDocFile(filePath) {
   } catch {
     return Promise.resolve({ ok: false, reason: "path" });
   }
-  let buf;
-  try { buf = fs.readFileSync(real); } catch { return Promise.resolve({ ok: false, reason: "read" }); }
+  // Size pre-check via stat BEFORE reading the file whole (audit 8.2).
+  let fileSize;
+  try { fileSize = fs.statSync(real).size; } catch { return Promise.resolve({ ok: false, reason: "read" }); }
+  if (!classified.editable && fileSize > 25_000_000) return { ok: false, reason: "size" };
+  if (classified.editable && fileSize > 5_000_000) return Promise.resolve({ ok: false, reason: "size" });
+
   const base = { ok: true, path: real, name: classified.name, ext: classified.ext, editable: classified.editable };
   if (!classified.editable) {
     // Read-only formats: hand the renderer the bytes / extracted content.
     // Never accept a write for these paths.
-    if (buf.length > 25_000_000) return { ok: false, reason: "size" };
-    if (classified.ext === ".pdf") return { ...base, pdfBase64: buf.toString("base64") };
     if (classified.ext === ".docx") {
+      const via = await parseDocViaUtility(".docx", "docxHtml", real);
+      if (via && via.ok) return { ...base, html: capDocText(via.html), text: capDocText(via.text) };
+      if (via || app.isPackaged) return { ok: false, reason: "parse" };
+      // Dev-only fallback (unpackaged, no bundle built yet).
+      let buf;
+      try { buf = fs.readFileSync(real); } catch { return { ok: false, reason: "read" }; }
       try {
         const mammoth = require("mammoth");
         const html = (await mammoth.convertToHtml({ buffer: buf })).value || "";
         const text = ((await mammoth.extractRawText({ buffer: buf })).value || "").trim();
-        return { ...base, html, text };
+        return { ...base, html: capDocText(html), text: capDocText(text) };
       } catch {
         return { ok: false, reason: "parse" };
       }
     }
     if (classified.ext === ".xlsx") {
+      const via = await parseDocViaUtility(".xlsx", "text", real);
+      if (via && via.ok) return { ...base, text: capDocText(via.text) };
+      if (via || app.isPackaged) return { ok: false, reason: "parse" };
+      let buf;
+      try { buf = fs.readFileSync(real); } catch { return { ok: false, reason: "read" }; }
       try {
         const ExcelJS = require("exceljs");
         const workbook = new ExcelJS.Workbook();
@@ -1683,14 +1751,20 @@ async function readDocFile(filePath) {
             parts.push(values.join("\t"));
           });
         });
-        return { ...base, text: parts.join("\n") };
+        return { ...base, text: capDocText(parts.join("\n")) };
       } catch {
         return { ok: false, reason: "parse" };
       }
     }
-    return { ok: false, reason: "type" };
+    if (classified.ext !== ".pdf") return { ok: false, reason: "type" };
   }
-  if (buf.length > 5_000_000) return Promise.resolve({ ok: false, reason: "size" });
+
+  let buf;
+  try { buf = fs.readFileSync(real); } catch { return Promise.resolve({ ok: false, reason: "read" }); }
+  if (!classified.editable) {
+    // PDF: renderer decodes pdf.js itself; bytes only.
+    return { ...base, pdfBase64: buf.toString("base64") };
+  }
   // Strip BOMs and honour UTF-16 ones. Files without a BOM are read as UTF-8.
   let text;
   if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) text = buf.toString("utf8", 3);
