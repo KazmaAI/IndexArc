@@ -79,10 +79,21 @@ export function isLatinToken(token: string): boolean {
   return LATIN_WORD_RE.test(token);
 }
 
+let sharedSegmenter: Intl.Segmenter | null = null;
+function wordSegmenter(): Intl.Segmenter | null {
+  try {
+    sharedSegmenter ??= new Intl.Segmenter(["en", "ar"], { granularity: "word" });
+    return sharedSegmenter;
+  } catch {
+    return null;
+  }
+}
+
 export function extractSpellWords(text: string): string[] {
   const words: string[] = [];
   try {
-    const segmenter = new Intl.Segmenter(["en", "ar"], { granularity: "word" });
+    const segmenter = wordSegmenter();
+    if (!segmenter) throw new Error("Intl.Segmenter unavailable");
     for (const segment of segmenter.segment(text)) {
       if (!segment.isWordLike) continue;
       const clean = sanitizeToken(segment.segment);
@@ -274,7 +285,8 @@ export function collectMisspellRects(
     type Seg = { start: number; end: number; raw: string };
     const segs: Seg[] = [];
     try {
-      const segmenter = new Intl.Segmenter(["en", "ar"], { granularity: "word" });
+      const segmenter = wordSegmenter();
+      if (!segmenter) throw new Error("Intl.Segmenter unavailable");
       for (const s of segmenter.segment(text)) {
         if (!s.isWordLike) continue;
         segs.push({

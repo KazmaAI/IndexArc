@@ -110,10 +110,14 @@ function normalizeBlockHtml(html: string): string {
 
 // One detached div reused for html->text (avoids GC thrash on every keystroke)
 let htmlToTextDiv: HTMLDivElement | null = null;
+// Last-input memo: render-hot callers (toolbar, detection, omnibar) convert
+// the same active-note HTML several times per keystroke.
+let plainTextCache: { html: string; text: string } | null = null;
 
 /** HTML → plain text, block tags converted to newlines. */
 export function htmlToPlainText(html: string): string {
   if (!html) return "";
+  if (plainTextCache && plainTextCache.html === html) return plainTextCache.text;
   if (!htmlToTextDiv) htmlToTextDiv = document.createElement("div");
   const d = htmlToTextDiv;
   // Sanitize before the detached-div parse: strips event handlers AND
@@ -128,7 +132,9 @@ export function htmlToPlainText(html: string): string {
   // The last block closer adds one trailing newline. Further trailing
   // newlines are that terminator plus nothing else — drop the terminator
   // so a note that does not end on a blank line copies without one.
-  return text.replace(/\n$/g, "");
+  const result = text.replace(/\n$/g, "");
+  plainTextCache = { html, text: result };
+  return result;
 }
 
 /**
