@@ -13,6 +13,7 @@ import { fill } from "../home/DashboardCards";
 export interface UseNoteActionsArgs {
   active: ScratchTab;
   activeId: string;
+  contentRef: RefObject<Record<string, string>>;
   detection: Detection;
   protectedIdsRef: RefObject<Set<string>>;
   recordSnapshot: (tabId: string, content: string, reason?: string | undefined) => Promise<void>;
@@ -29,7 +30,7 @@ export interface UseNoteActionsArgs {
 
 // Note actions: analyze, save as note or secret, rephrase, proofread, undo, copy.
 // Moved verbatim from ScratchpadTab (R3.4); the component wires the inputs.
-export function useNoteActions({ active, activeId, detection, protectedIdsRef, recordSnapshot, rephraseUndo, setBusy, setContent, setCopied, setDetections, setRephraseUndo, setStatus, style, t }: UseNoteActionsArgs) {
+export function useNoteActions({ active, activeId, contentRef, detection, protectedIdsRef, recordSnapshot, rephraseUndo, setBusy, setContent, setCopied, setDetections, setRephraseUndo, setStatus, style, t }: UseNoteActionsArgs) {
   // Analyze runs the WHOLE note through the detection pipeline (LLM-backed
   // server-side). Pasting several items in quick succession used to fire one
   // full-note request per paste — collapse bursts: while a request for a tab
@@ -224,6 +225,12 @@ export function useNoteActions({ active, activeId, detection, protectedIdsRef, r
         body: JSON.stringify({ text, style, tab_id: activeId }),
       });
       const data = await res.json();
+      // Stale guard: the note changed while the request was in flight;
+      // applying would silently destroy the interim edits.
+      if ((contentRef.current[activeId] ?? active.content) !== original) {
+        setStatus(t("scratchpad_ai_stale"));
+        return;
+      }
       if (res.ok && data.rewritten) {
         setRephraseUndo((prev) => ({
           ...prev,
@@ -260,6 +267,11 @@ export function useNoteActions({ active, activeId, detection, protectedIdsRef, r
         body: JSON.stringify({ text, tab_id: activeId }),
       });
       const data = await res.json();
+      // Stale guard: see handleRephrase.
+      if ((contentRef.current[activeId] ?? active.content) !== original) {
+        setStatus(t("scratchpad_ai_stale"));
+        return;
+      }
       if (res.ok && data.corrected) {
         setRephraseUndo((prev) => ({
           ...prev,

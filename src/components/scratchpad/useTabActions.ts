@@ -91,24 +91,28 @@ export function useTabActions({ activeId, setActiveId, setDetections, setRephras
     }
 
     forgetScratchpadTab(id);
-    // Server confirmed the deletion. Replace an emptied notebook with a fresh
-    // note (the old one is already gone server-side, so no resurrection).
-    const remainingTabs = tabs.filter((x) => x.id !== id);
-    if (remainingTabs.length === 0) {
-      const fresh = { id: uid(), title: "Scratch 1", content: "" };
-      setTabs([fresh]);
-      setActiveId(fresh.id);
+    // Server confirmed the deletion. Decide emptiness from the LATEST tab
+    // list (functional update): a tab created while the DELETE was in flight
+    // must survive — the old captured-`tabs` check wiped it with setTabs([fresh]).
+    let emptied = false;
+    setTabs((prev) => {
+      const next = prev.filter((x) => x.id !== id);
+      if (next.length === 0) {
+        emptied = true;
+        const fresh = { id: uid(), title: "Scratch 1", content: "" };
+        setActiveId(fresh.id);
+        return [fresh];
+      }
+      if (id === activeId) setActiveId(next[0].id);
+      return next;
+    });
+    if (emptied) {
       setSyncedScratchpadTabs([]);
       setDetections({});
       setRephraseUndo({});
       titleTouched.current = {};
       return;
     }
-    setTabs((prev) => {
-      const next = prev.filter((x) => x.id !== id);
-      if (id === activeId) setActiveId(next[0].id);
-      return next;
-    });
     // forgetScratchpadTab above already dropped it from the save queue's
     // mirror; the other notes' mirror entries stay server-known.
     delete titleTouched.current[id];

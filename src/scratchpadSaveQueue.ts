@@ -316,7 +316,16 @@ function doFlush(keepalive: boolean): void {
       setSaveFailing(false);
     })
     .catch(() => {
-      pending = save; // try again later (network/server hiccup)
+      // Try again later (network/server hiccup). A newer snapshot may have
+      // been enqueued while this flush was in flight — merge per-tab keeping
+      // the newest copy, never blindly restoring the stale `save` over it.
+      if (pending) {
+        const byId = new Map((save || []).map((t) => [t.id, t]));
+        for (const t of pending) byId.set(t.id, t);
+        pending = [...byId.values()];
+      } else {
+        pending = save;
+      }
       setSaveFailing(true);
       if (timer === null) timer = setTimeout(fire, RETRY_MS);
     });

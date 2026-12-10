@@ -475,6 +475,7 @@ export interface TranslationDict {
   scratchpad_rephrase_undone: string;
   scratchpad_rewriting: string;
   scratchpad_rephrased: string;
+  scratchpad_ai_stale: string;
   scratchpad_conflict_msg: string;
   scratchpad_conflict_load: string;
   scratchpad_conflict_keep: string;
@@ -1428,6 +1429,7 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     scratchpad_rephrase_undone: "Reverted to previous text",
     scratchpad_rewriting: "Rephrasing…",
     scratchpad_rephrased: "Rephrased",
+    scratchpad_ai_stale: "Note changed while AI was running — result not applied",
     scratchpad_conflict_msg: "These notes were changed in another window. Whose version should win?",
     scratchpad_conflict_load: "Load saved version",
     scratchpad_conflict_keep: "Keep mine",
@@ -2379,6 +2381,7 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     scratchpad_rephrase_undone: "تم الرجوع إلى النص السابق",
     scratchpad_rewriting: "جاري إعادة الصياغة…",
     scratchpad_rephrased: "تمت إعادة الصياغة",
+    scratchpad_ai_stale: "تغيّرت الملاحظة أثناء تشغيل الذكاء الاصطناعي — لم تُطبّق النتيجة",
     scratchpad_conflict_msg: "تم تعديل هذه الملاحظات في نافذة أخرى. أي إصدار تريد الاحتفاظ به؟",
     scratchpad_conflict_load: "تحميل النسخة المحفوظة",
     scratchpad_conflict_keep: "الاحتفاظ بنسختي",

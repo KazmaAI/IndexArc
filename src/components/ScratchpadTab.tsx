@@ -272,7 +272,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
     window.addEventListener("indexarc-note-reverted", onRevert);
     return () => window.removeEventListener("indexarc-note-reverted", onRevert);
   }, [setEditorHtml]);
-  const { analyze, handleCopy, handleProofread, handleRephrase, handleSaveNote, handleSaveSecret, handleUndoRephrase } = useNoteActions({ active, activeId, detection, protectedIdsRef, recordSnapshot, rephraseUndo, setBusy, setContent, setCopied, setDetections, setRephraseUndo, setStatus, style, t });
+  const { analyze, handleCopy, handleProofread, handleRephrase, handleSaveNote, handleSaveSecret, handleUndoRephrase } = useNoteActions({ active, activeId, contentRef, detection, protectedIdsRef, recordSnapshot, rephraseUndo, setBusy, setContent, setCopied, setDetections, setRephraseUndo, setStatus, style, t });
 
   // "Save secret to Vault" asks which application and environment the
   // detected secrets belong to (SaveToAppDialog); "No application" falls
@@ -372,15 +372,17 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   );
 
   const handleRestoreCleared = useCallback(() => {
-    if (!clearedAlert || !tiptap || tiptap.isDestroyed) return;
+    if (!clearedAlert) return;
     const html = ensureHtmlParagraphs(clearedAlert.content);
-    tiptap.chain().setContent(html, { emitUpdate: true }).run();
-    contentRef.current[clearedAlert.tabId] = html;
     lastNonEmptyContentRef.current[clearedAlert.tabId] = html;
-    setTabs((prev) => prev.map((x) => (x.id === clearedAlert.tabId ? { ...x, content: html } : x)));
+    // Route through setContent(id, ...): it only touches the editor DOM when
+    // that tab is active. The old direct tiptap.setContent overwrote the
+    // currently displayed note (wrong tab) when the user had switched tabs
+    // after clearing, and onUpdate then saved it under the wrong id.
+    setContent(clearedAlert.tabId, html);
     setClearedAlert(null);
     setStatus(t("scratchpad_content_restored"));
-  }, [clearedAlert, setStatus, tiptap, settings]);
+  }, [clearedAlert, setContent, setStatus, settings]);
 
   useEffect(() => cancelPrediction(), [activeId, cancelPrediction]);
 

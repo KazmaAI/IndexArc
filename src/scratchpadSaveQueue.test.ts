@@ -332,4 +332,27 @@ describe("scratchpadSaveQueue", () => {
     const bodies = (globalThis as any).fetch.mock.calls.map((c: any[]) => JSON.parse(c[1].body));
     expect(bodies.some((b: any) => b.force === true && b.content === "<p>mine</p>")).toBe(true);
   });
+
+  it("a failed flush does not clobber a newer snapshot enqueued while it was in flight", async () => {
+    vi.useFakeTimers();
+    let rejectFirst: (e: Error) => void = () => {};
+    let first = true;
+    (globalThis as any).fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (first) {
+        first = false;
+        return new Promise((_resolve, reject) => { rejectFirst = reject; });
+      }
+      const body = JSON.parse((init?.body as string) || "{}");
+      posts.push({ url: String(url), body, keepalive: init?.keepalive === true });
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as any);
+    });
+    enqueueScratchpadSave([tab("a", "v1")]);
+    await vi.advanceTimersByTimeAsync(1000); // debounce fires; first post now in flight
+    enqueueScratchpadSave([tab("a", "v2")]); // user keeps typing during the failing flush
+    rejectFirst(new Error("offline"));
+    await vi.advanceTimersByTimeAsync(0); // let the catch run
+    await vi.advanceTimersByTimeAsync(6000); // retry/debounce flush
+    expect(posts.length).toBeGreaterThanOrEqual(1);
+    expect(posts[posts.length - 1].body.content).toBe("v2");
+  });
 });

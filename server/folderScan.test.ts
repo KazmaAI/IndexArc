@@ -107,6 +107,9 @@ function minimalPdf(text: string): Buffer {
 }
 
 describe("extractText — PDF", () => {
+  // Explicit timeout: pdf-parse + canvas warm-up can exceed the 5s default
+  // under full-suite parallel load (passes solo in <1s). Same budget class
+  // as the isolated-worker suite below.
   it("extracts text from a PDF (pdf-parse v2 class API)", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-pdf-"));
     try {
@@ -118,7 +121,7 @@ describe("extractText — PDF", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });
 
 describe("scanFileIntoSession — concurrent watcher updates", () => {
