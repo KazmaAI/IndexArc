@@ -97,7 +97,9 @@ async function main() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-packaged-smoke-"));
   const port = await freePort();
   const logs = [];
-  const child = spawn(exe, [`--remote-debugging-port=${port}`], {
+  // Dedicated user-data dir: the single-instance lock keys off it, so the
+  // smoke must not collide with a normally-running IndexArc on the machine.
+  const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${path.join(root, "profile")}`], {
     env: { ...process.env, INDEXARC_ROOT: root },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: false,
