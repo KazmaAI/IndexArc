@@ -16,6 +16,7 @@ const origFetch: typeof window.fetch = window.fetch.bind(window);
 /** Provide a remote server's X-IndexArc-Token; kept in module memory only. */
 export function setApiToken(token: string): void {
   cachedToken = token.trim() || null;
+  promptCancelled = false;
   tokenPromise = cachedToken ? Promise.resolve(cachedToken) : null;
 }
 
@@ -30,10 +31,13 @@ function isRemoteBrowserSession(): boolean {
   return hostname !== "localhost" && hostname !== "127.0.0.1" && hostname !== "::1" && hostname !== "[::1]";
 }
 
+/** Latch set when the user cancels the remote prompt; reset by setApiToken. */
+let promptCancelled = false;
+
 export function loadApiToken(force = false): Promise<string | null> {
-  if (force) clearApiToken();
   if (!force && cachedToken) return Promise.resolve(cachedToken);
-  if (!force && tokenPromise) return tokenPromise;
+  if (tokenPromise) return tokenPromise;
+  if (force) clearApiToken();
   tokenPromise = (async () => {
     try {
       const ea = window.electronAPI;
@@ -58,12 +62,14 @@ export function loadApiToken(force = false): Promise<string | null> {
       // Server unreachable or not yet up; retried on the next request.
     }
 
-    if (isRemoteBrowserSession() && typeof window.prompt === "function") {
+    if (isRemoteBrowserSession() && typeof window.prompt === "function" && !promptCancelled) {
       const entered = window.prompt("Enter this IndexArc server's X-IndexArc-Token. It is kept in browser memory only for this session.");
       if (entered?.trim()) {
         setApiToken(entered);
         return cachedToken;
       }
+      // Latch: cancelling must not re-prompt on every following request.
+      promptCancelled = true;
     }
     tokenPromise = null; // allow a clean retry on the next call
     return null;
