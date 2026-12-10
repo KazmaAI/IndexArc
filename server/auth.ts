@@ -160,11 +160,12 @@ export async function apiAuthMiddleware(req: Request, res: Response, next: NextF
   //    send a request without Sec-Fetch-Site, so an open bootstrap here would
   //    hand the full API token — and with it every secret — to local malware
   //    (audit finding H1). The Electron renderer receives the token via the
-  //    preload IPC bridge instead. Dev (tsx/vite) or an explicit
-  //    INDEXARC_ALLOW_BOOTSTRAP=1 keeps the browser workflow available.
+  //    preload IPC bridge instead. Only explicit development mode or an
+  //    explicit INDEXARC_ALLOW_BOOTSTRAP=1 opens it; unset NODE_ENV fails
+  //    closed (standalone `node dist/server.cjs` sets no NODE_ENV).
   if (req.path === "/auth/bootstrap") {
     const allowed =
-      process.env.NODE_ENV !== "production" || process.env.INDEXARC_ALLOW_BOOTSTRAP === "1";
+      process.env.NODE_ENV === "development" || process.env.INDEXARC_ALLOW_BOOTSTRAP === "1";
     if (!allowed) {
       res.status(404).json({ error: "Not found" });
       return;

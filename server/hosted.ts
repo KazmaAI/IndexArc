@@ -63,6 +63,17 @@ export function parseHostedConfig(env: NodeJS.ProcessEnv = process.env): HostedC
 
 export function hostedConfig(env: NodeJS.ProcessEnv = process.env): HostedConfig { return parseHostedConfig(env); }
 
+/** Canonical base64 32-byte key check (no secret material logged). */
+export function isValidSettingsKey(encoded: string | undefined): boolean {
+  if (!encoded) return false;
+  try {
+    const key = Buffer.from(encoded, "base64");
+    return key.length === 32 && key.toString("base64") === encoded.trim();
+  } catch {
+    return false;
+  }
+}
+
 /** Load a base64 32-byte settings key from a mounted file/Docker secret. */
 export function loadSettingsKeyFile(env: NodeJS.ProcessEnv = process.env): void {
   const keyFile = String(env.INDEXARC_SETTINGS_KEY_FILE ?? "").trim();
@@ -70,10 +81,19 @@ export function loadSettingsKeyFile(env: NodeJS.ProcessEnv = process.env): void 
   let encoded: string;
   try { encoded = fs.readFileSync(keyFile, "utf8").trim(); }
   catch { throw new Error("INDEXARC_SETTINGS_KEY_FILE is not readable"); }
-  let key: Buffer;
-  try { key = Buffer.from(encoded, "base64"); } catch { throw new Error("INDEXARC_SETTINGS_KEY_FILE must contain a base64-encoded 32-byte key"); }
-  if (key.length !== 32 || key.toString("base64") !== encoded) throw new Error("INDEXARC_SETTINGS_KEY_FILE must contain a base64-encoded 32-byte key");
+  if (!isValidSettingsKey(encoded)) throw new Error("INDEXARC_SETTINGS_KEY_FILE must contain a base64-encoded 32-byte key");
   env.INDEXARC_SETTINGS_KEY = encoded;
+}
+
+/**
+ * Hosted mode must never fall back to plaintext settings keys: require a
+ * valid wrap key from env or file, whichever the deployment provides.
+ */
+export function requireHostedSettingsKey(env: NodeJS.ProcessEnv = process.env): void {
+  loadSettingsKeyFile(env);
+  if (!isValidSettingsKey(String(env.INDEXARC_SETTINGS_KEY ?? "").trim())) {
+    throw new Error("HOSTED=1 requires a valid INDEXARC_SETTINGS_KEY (base64-encoded 32-byte key) or INDEXARC_SETTINGS_KEY_FILE");
+  }
 }
 
 export function requireEncryptedVault(store: { isEncryptionEnabled(): boolean }, env: NodeJS.ProcessEnv = process.env): void {
@@ -83,6 +103,7 @@ export function requireEncryptedVault(store: { isEncryptionEnabled(): boolean },
 export function validateHostedStartup(store: { isEncryptionEnabled(): boolean }, env: NodeJS.ProcessEnv = process.env): HostedConfig | null {
   if (!isHosted(env)) return null;
   const config = parseHostedConfig(env);
+  requireHostedSettingsKey(env);
   requireEncryptedVault(store, env);
   return config;
 }

@@ -407,6 +407,16 @@ describe("R4 route lock matrix", () => {
       const prod = await send("GET", "/api/auth/bootstrap");
       expect(prod.status).toBe(404);
       expect(prod.body).not.toContain(token);
+      // Unset NODE_ENV must also fail closed (standalone `node dist/server.cjs`
+      // sets no NODE_ENV): only explicit development or bootstrap opt-in opens it.
+      delete process.env.NODE_ENV;
+      const unset = await send("GET", "/api/auth/bootstrap");
+      expect(unset.status).toBe(404);
+      expect(unset.body).not.toContain(token);
+      process.env.INDEXARC_ALLOW_BOOTSTRAP = "1";
+      const opted = await send("GET", "/api/auth/bootstrap");
+      expect(opted.status).toBe(200);
+      delete process.env.INDEXARC_ALLOW_BOOTSTRAP;
     } finally {
       process.env.NODE_ENV = prev;
     }

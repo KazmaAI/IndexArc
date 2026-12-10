@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { currentKdf, deriveKeyAsync, generateSalt, kdfFromEnvelope, type KdfParams } from "./crypto.js";
+import { currentKdf, deriveKeyAsync, generateSalt, kdfFromEnvelope, kdfWithinImportBounds, type KdfParams } from "./crypto.js";
 import type { VaultEntry } from "./types.js";
 import { envKey, envQuote } from "../shared/apps.js";
 
@@ -311,7 +311,9 @@ export async function parseEncryptedExport(text: string, passphrase: string): Pr
   const env = JSON.parse(text.replace(/^﻿/, ""));
   if (env?.format !== "indexarc-export" || env.version !== 1) throw new Error("Not an IndexArc export file.");
   if (!passphrase) throw new Error("This export is encrypted: enter its passphrase.");
-  const key = await deriveKeyAsync(passphrase, env.salt, kdfFromEnvelope(env));
+  const kdf = kdfFromEnvelope(env);
+  if (!kdfWithinImportBounds(kdf)) throw new Error("Export KDF parameters are outside safe import bounds — refusing to derive keys from this file.");
+  const key = await deriveKeyAsync(passphrase, env.salt, kdf);
   let payload: any;
   try {
     const iv = Buffer.from(env.iv, "hex");

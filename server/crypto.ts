@@ -97,6 +97,25 @@ export const KDF_BOUNDS = {
 /** Minimum salt length accepted for derivation (all writers used 16B+). */
 export const MIN_SALT_BYTES = 16;
 
+/**
+ * Stricter ceilings for attacker-supplied files (encrypted-export import):
+ * exports written by this app use currentKdf(), so allow at most 2x those
+ * parameters. Anything beyond is refused before any derivation work runs.
+ */
+export const IMPORT_KDF_BOUNDS = {
+  argon2id: { maxMemoryKiB: 131_072, maxIterations: 6, maxParallelism: 8 },
+  pbkdf2: { maxIterations: 1_000_000 },
+};
+
+export function kdfWithinImportBounds(kdf: KdfParams): boolean {
+  if (!kdfWithinBounds(kdf)) return false;
+  if (kdf.algo === "argon2id") {
+    const b = IMPORT_KDF_BOUNDS.argon2id;
+    return kdf.memorySize <= b.maxMemoryKiB && kdf.iterations <= b.maxIterations && kdf.parallelism <= b.maxParallelism;
+  }
+  return kdf.iterations <= IMPORT_KDF_BOUNDS.pbkdf2.maxIterations;
+}
+
 export function kdfWithinBounds(kdf: KdfParams): boolean {
   if (kdf.algo === "argon2id") {
     const b = KDF_BOUNDS.argon2id;

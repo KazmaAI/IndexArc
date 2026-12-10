@@ -2384,19 +2384,24 @@ export class VaultStore {
    * state. Used by the unprotect flow. Unencrypted vaults have no password to
    * check (the UNPROTECT confirm word is the only gate there).
    */
-  async verifyMasterPassword(password: string): Promise<boolean> {
-    const raw = readJsonOrQuarantine<any>(this.paths.vaultFile, null, "vault.json");
-    if (!raw || !raw.encrypted) return false;
-    let key: Buffer | null = null;
-    try {
-      key = await deriveKeyAsync(password, raw.salt, kdfFromEnvelope(raw));
-      openEnvelope(raw, key, "vault");
-      return true;
-    } catch {
-      return false;
-    } finally {
-      key?.fill(0);
-    }
+  verifyMasterPassword(password: string): Promise<boolean> {
+    // Serialized with unlock/setup/remove: a verify runs the same
+    // memory-hard KDF, and concurrent verifies must not multiply Argon2id
+    // allocations (audit 5.3). Does not change lock state.
+    return this.exclusive(async () => {
+      const raw = readJsonOrQuarantine<any>(this.paths.vaultFile, null, "vault.json");
+      if (!raw || !raw.encrypted) return false;
+      let key: Buffer | null = null;
+      try {
+        key = await deriveKeyAsync(password, raw.salt, kdfFromEnvelope(raw));
+        openEnvelope(raw, key, "vault");
+        return true;
+      } catch {
+        return false;
+      } finally {
+        key?.fill(0);
+      }
+    });
   }
 
   // --- Granular scratchpad operations (PR-12) ---

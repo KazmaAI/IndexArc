@@ -22,6 +22,7 @@ const hostedEnv = {
   OWNER_EMAIL: "owner@example.com",
   INDEXARC_API_TOKEN: token,
   INDEXARC_ALLOW_BOOTSTRAP: "0",
+  INDEXARC_SETTINGS_KEY: Buffer.alloc(32, 7).toString("base64"),
 };
 const saved = Object.fromEntries(Object.keys(hostedEnv).map((key) => [key, process.env[key]]));
 const extraSaved = { TRUSTED_PROXY_IPS: process.env.TRUSTED_PROXY_IPS };

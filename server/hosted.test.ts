@@ -36,6 +36,7 @@ function validHostedEnv(): NodeJS.ProcessEnv {
     OWNER_EMAIL: "Owner@Example.com",
     INDEXARC_API_TOKEN: "a".repeat(64),
     INDEXARC_ALLOW_BOOTSTRAP: "0",
+    INDEXARC_SETTINGS_KEY: Buffer.alloc(32, 7).toString("base64"),
   };
 }
 
@@ -84,6 +85,32 @@ describe("HOSTED=1 configuration", () => {
 
   it("returns null when HOSTED is not enabled", () => {
     expect(validateHostedStartup({ isEncryptionEnabled: () => false }, { ...validHostedEnv(), HOSTED: "0" })).toBeNull();
+  });
+});
+
+describe("hosted settings key requirement", () => {
+  it("fails closed without a valid settings key, from either env or file source", () => {
+    const missing = validHostedEnv();
+    delete missing.INDEXARC_SETTINGS_KEY;
+    expect(() => validateHostedStartup({ isEncryptionEnabled: () => true }, missing)).toThrow(/SETTINGS_KEY/);
+
+    const malformed = validHostedEnv();
+    malformed.INDEXARC_SETTINGS_KEY = "not-base64-32-bytes!!!";
+    expect(() => validateHostedStartup({ isEncryptionEnabled: () => true }, malformed)).toThrow(/SETTINGS_KEY/);
+
+    const shortKey = validHostedEnv();
+    shortKey.INDEXARC_SETTINGS_KEY = Buffer.alloc(16).toString("base64");
+    expect(() => validateHostedStartup({ isEncryptionEnabled: () => true }, shortKey)).toThrow(/SETTINGS_KEY/);
+
+    // File source is honored when env is absent.
+    const dir = tempDir();
+    const file = path.join(dir, "settings-key");
+    fs.writeFileSync(file, Buffer.alloc(32, 9).toString("base64") + "\n");
+    const fromFile = validHostedEnv();
+    delete fromFile.INDEXARC_SETTINGS_KEY;
+    fromFile.INDEXARC_SETTINGS_KEY_FILE = file;
+    expect(() => validateHostedStartup({ isEncryptionEnabled: () => true }, fromFile)).not.toThrow();
+    expect(fromFile.INDEXARC_SETTINGS_KEY).toBe(Buffer.alloc(32, 9).toString("base64"));
   });
 });
 

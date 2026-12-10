@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --target=node24 --format=cjs --external:vite --external:electron --external:@aws-sdk/client-s3 --banner:js=\"const __importMetaUrl = require('url').pathToFileURL(__filename).href;\" --define:import.meta.url=__importMetaUrl --sourcemap --outfile=dist/server.cjs && esbuild server/services/parseWorker.ts --bundle --platform=node --target=node24 --format=cjs --external:vite --external:electron --external:@aws-sdk/client-s3 --banner:js=\"const __importMetaUrl = require('url').pathToFileURL(__filename).href;\" --define:import.meta.url=__importMetaUrl --sourcemap --outfile=dist/parse-worker.cjs && node scripts/copy-pdf-worker.cjs && node scripts/copy-vault-core.cjs && node scripts/write-dist-manifest.cjs",
-    "start": "node dist/server.cjs",
+    "start": "node --env NODE_ENV=production dist/server.cjs",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true}); try{require('fs').rmSync('dist-desktop',{recursive:true,force:true})}catch(e){}\"",
     "lint": "tsc --noEmit && tsc -p tsconfig.electron.json",
     "test": "vitest run",

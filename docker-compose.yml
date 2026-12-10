@@ -17,9 +17,12 @@ services:
       CF_ACCESS_AUD: ${CF_ACCESS_AUD:?set your Cloudflare Access application AUD}
       OWNER_EMAIL: ${OWNER_EMAIL:?set your Cloudflare Access owner email}
       INDEXARC_API_TOKEN: ${INDEXARC_API_TOKEN:?set a 64-hex application token}
-      INDEXARC_SETTINGS_KEY: ${INDEXARC_SETTINGS_KEY:?set a base64-encoded 32-byte key}
-      # Alternative mounted secret (use instead of INDEXARC_SETTINGS_KEY):
-      # INDEXARC_SETTINGS_KEY_FILE: /run/secrets/indexarc_settings_key
+      # Exactly one source must provide a valid base64 32-byte key; the server
+      # fails closed at startup if neither resolves to one.
+      INDEXARC_SETTINGS_KEY: ${INDEXARC_SETTINGS_KEY:-}
+      INDEXARC_SETTINGS_KEY_FILE: ${INDEXARC_SETTINGS_KEY_FILE:-}
+      # Mounted-secret example: set INDEXARC_SETTINGS_KEY_FILE=/run/secrets/indexarc_settings_key
+      # and add a secrets/volumes entry for that file.
       INDEXARC_ALLOW_BOOTSTRAP: "0"
     volumes:
       - indexarc-data:/app/data
