@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, keymap } from "@codemirror/view";
+import { history, historyKeymap } from "@codemirror/commands";
 
 /** Fenced code inside a rich note uses the same CodeMirror 6 editor as source files. */
 export const CodeBlockView = Node.create({
@@ -55,7 +56,14 @@ export const CodeBlockView = Node.create({
       let syncing = false;
       const view = new EditorView({
         parent: codeRoot,
-        state: EditorState.create({ doc: node.textContent, extensions: [EditorView.contentAttributes.of({ dir: "ltr" })] }),
+        state: EditorState.create({
+          doc: node.textContent,
+          extensions: [
+            EditorView.contentAttributes.of({ dir: "ltr" }),
+            history(),
+            keymap.of(historyKeymap),
+          ],
+        }),
         dispatch: (transaction) => {
           view.update([transaction]);
           if (!transaction.docChanged || syncing) return;
@@ -72,6 +80,8 @@ export const CodeBlockView = Node.create({
           });
         },
       });
+      // Expose the CM view for tests/diagnostics without leaking it to the app.
+      (dom as any).__cmView = view;
       return {
         dom,
         contentDOM: null,
@@ -81,9 +91,17 @@ export const CodeBlockView = Node.create({
           if (updated.type.name !== "codeBlock") return false;
           if (language.value !== String(updated.attrs.language || "")) language.value = String(updated.attrs.language || "");
           const next = updated.textContent;
+          if (syncing || next === view.state.doc.toString()) return true;
           if (next !== view.state.doc.toString()) {
             syncing = true;
-            view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: next } });
+            // Preserve the CM caret across external PM updates: clamp the
+            // current selection into the new doc instead of resetting to 0.
+            const head = Math.min(view.state.selection.main.head, next.length);
+            const anchor = Math.min(view.state.selection.main.anchor, next.length);
+            view.dispatch({
+              changes: { from: 0, to: view.state.doc.length, insert: next },
+              selection: { anchor, head },
+            });
             syncing = false;
           }
           return true;

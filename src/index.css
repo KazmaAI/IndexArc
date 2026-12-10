@@ -947,6 +947,33 @@ canvas { display: none !important; }
   font-size: 12px;
 }
 
+.wikilink-suggestion-popup {
+  position: fixed;
+  z-index: 80;
+  min-width: 12rem;
+  max-width: min(22rem, calc(100vw - 8px));
+  max-height: min(40vh, 18rem);
+  overflow: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  padding: 6px;
+}
+.wikilink-suggestion {
+  display: block;
+  width: 100%;
+  text-align: start;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  font: inherit;
+}
+.wikilink-suggestion:hover { background: var(--bg-hover); }
+.wikilink-suggestion[aria-selected="true"] { background: var(--bg-input); }
 .vault-ref-source { display: none; }
 .vault-ref-pill {
   display: inline-flex;

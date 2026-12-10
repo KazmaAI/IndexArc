@@ -51,7 +51,7 @@ function vaultReferenceDecorations(doc: ProseMirrorNode, onCopyVaultReference: (
       pill.addEventListener("keydown", (event) => { const keyboard = event as KeyboardEvent; if (keyboard.key === "Enter" || keyboard.key === " ") copy(event); });
       // Replaced by registered handler in createVaultReferencePlugin; source remains secret-free.
       decorations.push(Decoration.inline(start, end, { class: "vault-ref-source", dir: "ltr" }));
-      decorations.push(Decoration.widget(start, pill, { side: 1, key: `vault-ref:${keyName}:${start}` }));
+      decorations.push(Decoration.widget(start, pill, { side: 1, key: `vault-ref:${keyName}` }));
     }
     return true;
   });
@@ -149,6 +149,13 @@ export function createWikilinksPlugin(options: { getTitles: () => string[]; onOp
       left = coords.left;
       top = coords.bottom + 4;
     } catch { /* layout is unavailable (e.g. detached editor); keep popup visible */ }
+    // Clamp/flip into the viewport so typing near an edge stays usable.
+    const popW = popup.offsetWidth || 220;
+    const popH = popup.offsetHeight || 160;
+    const vw = window.innerWidth || 1;
+    const vh = window.innerHeight || 1;
+    left = Math.max(4, Math.min(left, vw - popW - 4));
+    if (top + popH > vh - 4) top = Math.max(4, vh - popH - 4);
     popup.style.left = `${Math.round(left)}px`;
     popup.style.top = `${Math.round(top)}px`;
     suggestions.forEach((title, index) => {
@@ -192,10 +199,21 @@ export function createWikilinksPlugin(options: { getTitles: () => string[]; onOp
       popup.setAttribute("role", "listbox");
       popup.hidden = true;
       popup.dir = "auto";
-      popup.style.position = "fixed";
-      popup.style.zIndex = "80";
       document.body.appendChild(popup);
-      return { update: render, destroy() { popup?.remove(); popup = null; close(); }, };
+      const onScroll = () => close();
+      const onBlur = () => close();
+      view.dom.addEventListener("scroll", onScroll, true);
+      view.dom.addEventListener("focusout", onBlur);
+      return {
+        update: render,
+        destroy() {
+          view.dom.removeEventListener("scroll", onScroll, true);
+          view.dom.removeEventListener("focusout", onBlur);
+          popup?.remove();
+          popup = null;
+          close();
+        },
+      };
     },
   });
 }

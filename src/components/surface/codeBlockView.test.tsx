@@ -28,4 +28,24 @@ describe("CodeMirror code block", () => {
     editor.destroy();
     host.remove();
   });
+
+  it("preserves the CodeMirror caret across an external update", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const editor = new Editor({
+      element: host,
+      extensions: [StarterKit.configure({ codeBlock: false }), CodeBlockView],
+      content: "<pre><code>abcdef</code></pre>",
+    });
+    const block = host.querySelector(".vault-code-block") as any;
+    const cm = block.__cmView;
+    expect(cm).toBeTruthy();
+    cm.dispatch({ selection: { anchor: 4, head: 4 } });
+    // External PM-side rewrite (e.g. undo/rephrase) must not reset caret to 0.
+    editor.commands.setContent("<pre><code>abXYcdef</code></pre>");
+    expect(cm.state.doc.toString()).toContain("abXYcdef");
+    expect(cm.state.selection.main.head).toBe(4);
+    editor.destroy();
+    host.remove();
+  });
 });
