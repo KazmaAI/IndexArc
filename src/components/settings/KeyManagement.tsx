@@ -117,9 +117,11 @@ export function RecoveryKeyCard({ t }: { t: T }) {
 
   const remove = async () => {
     setError("");
-    const { ok, data } = await postJson("/api/vault/recovery/remove", {});
-    if (ok) setStatus(data);
-    else setError(data.error || t("failed_generic"));
+    const { ok, data } = await postJson("/api/vault/recovery/remove", { password });
+    if (ok) {
+      setStatus(data);
+      setPassword("");
+    } else setError(data.error || t("failed_generic"));
   };
 
   const copy = async () => {
@@ -182,7 +184,7 @@ export function RecoveryKeyCard({ t }: { t: T }) {
             {busy ? "…" : status?.enabled ? t("rk_replace_btn") : t("rk_create_btn")}
           </button>
           {status?.enabled && (
-            <button type="button" onClick={remove} className="px-3 py-1.5 rounded-lg text-xs" style={{ background: "var(--danger-bg)", color: "var(--danger)", border: "1px solid rgba(248, 113, 113, 0.2)" }}>
+            <button type="button" onClick={remove} disabled={busy || !password} className="px-3 py-1.5 rounded-lg text-xs disabled:opacity-40" style={{ background: "var(--danger-bg)", color: "var(--danger)", border: "1px solid rgba(248, 113, 113, 0.2)" }}>
               {t("rk_remove_btn")}
             </button>
           )}

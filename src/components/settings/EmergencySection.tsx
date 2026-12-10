@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { LifeBuoy, Save, RotateCcw, HardDriveDownload, Lock } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import type { SystemStatus } from "../../types";
@@ -19,7 +20,7 @@ export interface EmergencySectionProps {
   emgMsg: string;
   fmtDate: (iso: string) => string;
   handleCreateSnapshot: () => Promise<void>;
-  handleRestoreSnapshot: (name: string) => Promise<void>;
+  handleRestoreSnapshot: (name: string, password: string) => Promise<void>;
   loadSnapshots: () => Promise<void>;
   onOpenHealth: (() => void) | undefined;
   setConfirmRestore: Dispatch<SetStateAction<string | null>>;
@@ -29,6 +30,7 @@ export interface EmergencySectionProps {
 }
 
 export function EmergencySection({ confirmRestore, emgBusy, emgMsg, fmtDate, handleCreateSnapshot, handleRestoreSnapshot, loadSnapshots, onOpenHealth, setConfirmRestore, snapshots, status, t }: EmergencySectionProps) {
+  const [restorePassword, setRestorePassword] = useState("");
   return (
     <>
       <div className="space-y-4 rounded-xl p-5 mt-4" style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}>
@@ -104,11 +106,21 @@ export function EmergencySection({ confirmRestore, emgBusy, emgMsg, fmtDate, han
                       {t("emergency_empty_snapshot")}
                     </span>
                   )}
+                  <input
+                    type="password"
+                    value={restorePassword}
+                    onChange={(e) => setRestorePassword(e.target.value)}
+                    placeholder={t("rk_password_prompt")}
+                    aria-label={t("rk_password_prompt")}
+                    autoComplete="current-password"
+                    className="w-44 px-2 py-1 rounded text-[10px]"
+                    style={{ background: "var(--bg-input)", border: "1px solid var(--border)", color: "var(--text)" }}
+                  />
                   <div className="flex gap-1.5 shrink-0">
                   <button
                     type="button"
                     disabled={emgBusy}
-                    onClick={() => handleRestoreSnapshot(s.name)}
+                    onClick={() => { void handleRestoreSnapshot(s.name, restorePassword); setRestorePassword(""); }}
                     className="px-2 py-1 rounded text-[10px] font-medium disabled:opacity-50"
                     style={{ background: "var(--danger-bg)", color: "var(--danger)", border: "1px solid rgba(248, 113, 113, 0.2)" }}
                   >
@@ -116,7 +128,7 @@ export function EmergencySection({ confirmRestore, emgBusy, emgMsg, fmtDate, han
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmRestore(null)}
+                    onClick={() => { setConfirmRestore(null); setRestorePassword(""); }}
                     className="px-2 py-1 rounded text-[10px] font-medium"
                     style={{ background: "transparent", color: "var(--text-muted)", border: "1px solid var(--border)" }}
                   >

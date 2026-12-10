@@ -494,6 +494,8 @@ export class VaultStore {
   // Bumped by every lock(); an unlock that started before a lock must not
   // re-install its key after the lock happened.
   private lockEpoch = 0;
+  /** True while setupPasswordImpl reseals a previously plaintext vault. */
+  private setupInProgress = false;
 
   private exclusive<T>(op: () => Promise<T>): Promise<T> {
     const run = this.keyOpChain.then(op, op);
@@ -977,10 +979,8 @@ export class VaultStore {
     revokeAllCliTokens(this.paths.cliTokensFile);
     const salt = generateSalt();
     const key = await deriveKeyAsync(password, salt);
-    this.encryptionKey = key;
-    this.encryptionSaltHex = salt;
-    this.encryptionKdf = currentKdf();
-
+    // Read plaintext state BEFORE installing the key: readRow plaintext
+    // refusal must not fire for rows the user is legitimately encrypting now.
     const vault = this.readVault();
     let vectors: VectorsFile = { version: VECTOR_SCHEMA, chunks: [] };
     try {
@@ -988,9 +988,13 @@ export class VaultStore {
     } catch {
       // ignore
     }
-
-    this.writeVault(vault);
-    this.writeVectors(vectors);
+    this.encryptionKey = key;
+    this.encryptionSaltHex = salt;
+    this.encryptionKdf = currentKdf();
+    this.setupInProgress = true;
+    try {
+      this.writeVault(vault);
+      this.writeVectors(vectors);
     if (this.isV2() && this.db().exists()) {
       try {
         this.db().compact(); // freed plaintext pages are rewritten away
@@ -1017,6 +1021,9 @@ export class VaultStore {
     // and delete them only after the new state is VERIFIED (successful
     // unlock ≥24h later). See clearPlaintextGrace / SECURITY.md.
     this.setEncryptionExpected(true);
+    } finally {
+      this.setupInProgress = false;
+    }
     this.stagePlaintextArtifactsForGrace();
     // Synchronous (not debounced): the moment encryption turns on is the
     // moment a ciphertext snapshot must exist, before anything else happens.
@@ -1221,6 +1228,7 @@ export class VaultStore {
       this.encryptionKey = key;
       this.encryptionSaltHex = raw.salt;
       this.encryptionKdf = kdf;
+      this.setupInProgress = true;
       const scratch = this.getScratchpad();
       const archive = this.getScratchpadArchive();
       const revs = this.readProtectedJson<any>(this.paths.noteRevisionsFile, {
@@ -1275,6 +1283,7 @@ export class VaultStore {
       addLog("SECURITY", `Remove password failed (${e?.message || e}) — nothing was decrypted on disk.`);
       return false;
     } finally {
+      this.setupInProgress = false;
       try {
         key?.fill(0);
       } catch {}
@@ -1456,6 +1465,11 @@ export class VaultStore {
     if (!this.encryptionKey || !this.isV2()) return null;
     const db = this.db();
     if (!db.exists()) return null;
+    // Tag-less rows under an encrypted vault are tampering by definition;
+    // the attacker cannot recompute the keyed rowsum to hide them.
+    if (db.hasPlaintextRows()) {
+      return "vault.db records changed outside IndexArc: a record was rolled back to an older copy, removed, or copied in from another copy of the vault. Check your entries; restore from Settings → Emergency Plan if something is missing or old.";
+    }
     const stored = db.getMeta("rowsum");
     const actual = db.computeRowSum();
     if (!actual) return null;
@@ -1490,13 +1504,41 @@ export class VaultStore {
     return { id, entry_id: entryId, iv: null, tag: null, body: Buffer.from(json, "utf8") };
   }
 
-  private openRow<T>(table: RecordTable, row: RecordRow, key: Buffer | null = this.encryptionKey): T {
+  /** True when plaintext rows/files must be refused (encrypted vault expected). */
+  private encryptionRequiredForRead(explicitKey?: Buffer | null): boolean {
+    if (this.setupInProgress) return false;
+    return explicitKey != null || this.encryptionKey != null || this.encryptionExpected() || this.isEncryptionEnabled();
+  }
+
+  private openRow<T>(table: RecordTable, row: RecordRow, key: Buffer | null = this.encryptionKey, allowPlaintext = false): T {
     if (row.iv && row.tag) {
       if (!key) throw new Error("Vault is locked");
       const text = decryptString(row.body.toString("hex"), key, row.iv.toString("hex"), row.tag.toString("hex"), VaultStore.aad(table, row.id));
       return JSON.parse(text) as T;
     }
+    // Tag-less row: plaintext. Under an encrypted vault this is substitution
+    // by someone with disk write access — refuse it instead of serving and
+    // later re-sealing attacker-chosen data as legitimate. Read paths use
+    // openRowOrNull (skip + warn); all-or-nothing migration paths (password
+    // removal / rekey) call this directly and fail the whole operation.
+    if (!allowPlaintext && this.encryptionRequiredForRead(key)) {
+      throw new Error(`Refusing plaintext ${table} row ${row.id.slice(0, 8)} in an encrypted vault (possible tampering)`);
+    }
     return JSON.parse(row.body.toString("utf8")) as T;
+  }
+
+  /** Read-path variant: plaintext rows under an encrypted vault are skipped
+   *  with a loud warning instead of served. Returns null for refused rows. */
+  private openRowOrNull<T>(table: RecordTable, row: RecordRow, key?: Buffer | null, allowPlaintext = false): T | null {
+    try {
+      return this.openRow<T>(table, row, key, allowPlaintext);
+    } catch (e: any) {
+      if (/Refusing plaintext/.test(String(e?.message || ""))) {
+        addLog("SECURITY", `Skipped plaintext ${table} row ${row.id.slice(0, 8)} in encrypted vault (possible tampering)`);
+        return null;
+      }
+      throw e;
+    }
   }
 
   /** Record which key the rows are sealed under (inside the caller's tx). */
@@ -1592,7 +1634,7 @@ export class VaultStore {
     try {
       db.tx(() => {
         for (const table of RECORD_TABLES) {
-          const rows = db.all(table).map((r) => this.sealRow(table, r.id, r.entry_id, this.openRow(table, r, rowKey ?? this.encryptionKey)));
+          const rows = db.all(table).map((r) => this.sealRow(table, r.id, r.entry_id, this.openRow(table, r, rowKey ?? this.encryptionKey, true)));
           db.replaceAll(table, rows);
         }
         this.writeKeyState();
@@ -1658,7 +1700,7 @@ export class VaultStore {
       if (!h && !this.encryptionKey && db.exists() && db.getMeta("enc") === "1") return { version: 1, entries: [] };
       if (db.exists()) {
         try {
-          entries = db.all("entries").map((r) => this.openRow<VaultEntry>("entries", r));
+          entries = db.all("entries").map((r) => this.openRowOrNull<VaultEntry>("entries", r)).filter((e): e is VaultEntry => e !== null);
         } catch (e: any) {
           if (e?.message === "Vault is locked") throw e;
           throw new Error("Failed to decrypt vault: incorrect key or corrupted record");
@@ -1871,7 +1913,7 @@ export class VaultStore {
       if (!h && !this.encryptionKey && db.exists() && db.getMeta("enc") === "1") return { version: VECTOR_SCHEMA, chunks: [] };
       if (db.exists()) {
         try {
-          chunks = db.all("vectors").map((r) => unpackChunk(this.openRow<any>("vectors", r)));
+          chunks = db.all("vectors").map((r) => this.openRowOrNull<any>("vectors", r)).filter((c): c is any => c !== null).map((c) => unpackChunk(c));
         } catch (e: any) {
           if (e?.message === "Vault is locked") throw e;
           throw new Error("Failed to decrypt vectors");
@@ -2086,6 +2128,14 @@ export class VaultStore {
         this.preserveUndecryptable(file);
         throw new Error(`${path.basename(file)} cannot be decrypted with the current key — a copy was preserved; restore from Settings → Emergency Plan`);
       }
+    }
+    // Plaintext file where an encrypted vault expects an envelope:
+    // substitution by someone with disk write access. Preserve a copy and
+    // serve the empty fallback (same as locked) instead of attacker data.
+    if (!this.setupInProgress && (this.encryptionExpected() || this.encryptionKey)) {
+      this.preserveUndecryptable(file);
+      addLog("SECURITY", `Refused plaintext ${path.basename(file)} in encrypted vault (possible tampering); preserved a copy`);
+      return fallback;
     }
     return raw as T;
   }

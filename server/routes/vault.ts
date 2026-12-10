@@ -181,8 +181,19 @@ export function vaultRoutes(ctx: RouteContext) {
     }
   });
 
-  r.post("/recovery/remove", validateBody(BODIES.vault["POST /recovery/remove"]), (_req, res) => {
+  r.post("/recovery/remove", validateBody(BODIES.vault["POST /recovery/remove"]), async (req, res) => {
+    // Parity with creation: deleting the recovery path needs the master
+    // password, not just an unlocked token session.
+    const gate = throttle(req, res, { max: 10 });
+    if (!gate) return;
     if (store.isLocked()) return res.status(423).json({ error: "Vault is locked", is_locked: true });
+    const { password } = req.body || {};
+    if (!password) return res.status(400).json({ error: "Password is required" });
+    if (!(await store.verifyMasterPassword(String(password)))) {
+      recordFailure(req);
+      return setTimeout(() => res.status(401).json({ error: "Incorrect master password" }), gate.delayMs || 500);
+    }
+    recordSuccess(req);
     store.removeRecoveryKey();
     audit?.log("vault.recovery", "recovery key removed");
     res.json(store.recoveryStatus());

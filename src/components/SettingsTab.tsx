@@ -89,14 +89,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     }
   };
 
-  const handleRestoreSnapshot = async (name: string) => {
+  const handleRestoreSnapshot = async (name: string, password: string) => {
     setEmgBusy(true);
     setEmgMsg("");
     try {
       const res = await fetch("/api/emergency/restore", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({ name, password }),
       });
       const data = await res.json();
       if (data.ok) {

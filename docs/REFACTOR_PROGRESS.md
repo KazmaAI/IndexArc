@@ -121,6 +121,15 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 - [x] **5.8 File modes.** Restrictive modes for atomic temp files, manifest key.
 - [x] **5.9 JWKS damping.** Single-flight refresh + forced-refresh interval + negative cache.
 
+## Audit remediation — Phase 6 — storage integrity
+
+Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 6.
+
+- [x] **6.1 Refuse plaintext substitution.** Encrypted vault must refuse tag-less rows / plaintext protected files (fail closed, preserve copy); rowsum counts tag-null mismatches.
+- [x] **6.2 Emergency restore re-auth.** Throttled master-password verification when current vault is encrypted; refuse plaintext-snapshot restore in `HOSTED=1`.
+- [x] **6.3 Recovery removal re-auth.** Throttled `verifyMasterPassword` parity with creation.
+- [x] **6.4 Rollback ADR.** Whole-vault rollback accepted as residual (wholesale-copy rollback needs an external anchor); no schema change. See `docs/ADR-autonomous-decisions.md`.
+
 ## Decisions
 
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.

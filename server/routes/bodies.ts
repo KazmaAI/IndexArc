@@ -49,7 +49,7 @@ export const BODIES = {
     "POST /remove-password": obj({ password: opt(PASSWORD) }),
     "POST /change-password": obj({ current_password: opt(PASSWORD), new_password: opt(PASSWORD) }),
     "POST /recovery": obj({ password: opt(PASSWORD) }),
-    "POST /recovery/remove": anyBody,
+    "POST /recovery/remove": obj({ password: opt(PASSWORD) }),
     "POST /recover": obj({ recovery_code: opt(s(512)), new_password: opt(PASSWORD) }),
   },
   entries: {
@@ -148,7 +148,7 @@ export const BODIES = {
     "POST /diagnostics/crash": obj({ message: opt(TEXT), stack: opt(TEXT) }),
     "POST /emergency/create": anyBody,
     "POST /emergency/verify": anyBody,
-    "POST /emergency/restore": obj({ name: opt(s(512)) }),
+    "POST /emergency/restore": obj({ name: opt(s(512)), password: opt(PASSWORD) }),
     "POST /scratchpad/tabs/:id/revisions": obj({
       id: opt(ID),
       timestamp: NUM,

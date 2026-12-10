@@ -383,7 +383,9 @@ export function miscRoutes(ctx: RouteContext) {
     res.json({ ok: !!name, name });
   });
 
-  r.post("/emergency/restore", validateBody(BODIES.misc["POST /emergency/restore"]), (req, res) => {
+  r.post("/emergency/restore", validateBody(BODIES.misc["POST /emergency/restore"]), async (req, res) => {
+    const gate = throttle(req, res, { max: 10 });
+    if (!gate) return;
     const name = String(req.body?.name ?? "").trim();
     if (!name) return res.status(400).json({ ok: false, error: "name required" });
     // Strict allowlist: this value is joined onto snapshot directory paths, so
@@ -391,11 +393,27 @@ export function miscRoutes(ctx: RouteContext) {
     if (!/^indexarc-emergency-[\w\-.]+\.iabak$/.test(name)) {
       return res.status(400).json({ ok: false, error: "invalid snapshot name" });
     }
-    if (store.isLocked() && store.emergencySnapshotIsEncrypted(name) === false) {
+    const snapEncrypted = store.emergencySnapshotIsEncrypted(name);
+    // Hosted mode never accepts a plaintext snapshot, locked or not.
+    if (process.env.HOSTED === "1" && snapEncrypted === false) {
+      return res.status(403).json({ ok: false, error: "Plaintext snapshots cannot be restored in HOSTED=1" });
+    }
+    if (store.isLocked() && snapEncrypted === false) {
       return res.status(423).json({
         ok: false,
         error: "This snapshot contains unencrypted data and the vault is locked. Unlock first, or move data/vault.json aside manually to recover it.",
       });
+    }
+    // Re-authentication: restoring replaces the whole vault. When the current
+    // vault is encrypted, an unlocked token alone must not suffice.
+    if (store.isEncryptionEnabled()) {
+      const password = String(req.body?.password ?? "");
+      if (!password || !(await store.verifyMasterPassword(password))) {
+        recordFailure(req);
+        audit?.log("vault.restore", "denied — master password required");
+        return setTimeout(() => res.status(401).json({ ok: false, error: "Incorrect master password" }), gate.delayMs || 500);
+      }
+      recordSuccess(req);
     }
     const ok = store.restoreEmergencySnapshot(name);
     if (ok) {

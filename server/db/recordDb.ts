@@ -157,6 +157,15 @@ export class RecordDb {
     for (let i = 0; i < acc.length && i < b.length; i++) acc[i] ^= b[i];
   }
 
+  /** True when any row lacks an encryption tag (plaintext substitution). */
+  hasPlaintextRows(): boolean {
+    for (const table of RECORD_TABLES) {
+      const row = this.stmt(`SELECT COUNT(*) AS n FROM ${table} WHERE tag IS NULL`).get() as { n: number } | undefined;
+      if (row && row.n > 0) return true;
+    }
+    return false;
+  }
+
   /** Full recomputation (null when there is no key). */
   computeRowSum(): Buffer | null {
     const mac = this.macs();
