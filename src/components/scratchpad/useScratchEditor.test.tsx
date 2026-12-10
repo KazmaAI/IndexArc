@@ -31,6 +31,18 @@ function Harness() {
   const serverLoaded = useRef(true);
 
   switchTab = setActiveId;
+  const onEditorTyping = (editor: any) => {
+    const caret = editor.state.selection.head;
+    const prefix = editor.state.doc.textBetween(0, caret, "\n", "\n").slice(-1500);
+    if (!prefix.trim()) return;
+    setTimeout(() => {
+      void fetch("/api/autocomplete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prefix, maxTokens: 16, tab_id: activeIdRef.current }),
+      }).catch(() => {});
+    }, 220);
+  };
   const { tiptap } = useScratchEditor({
     activeId,
     activeIdRef,
@@ -51,6 +63,7 @@ function Harness() {
     tabsRef,
     titleTouched,
     serverLoaded,
+    onEditorTyping,
   });
   latestEditor = tiptap;
   return null;
@@ -109,5 +122,36 @@ describe("per-tab undo isolation", () => {
     expect(text).toContain("bravo");
     expect(text).not.toContain("alpha");
     expect(text).not.toContain("AEDIT");
+  });
+
+  it("typing triggers a debounced autocomplete request", async () => {
+    // Let any debounced timer from the previous test drain first.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    const autocompleteCalls: any[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes("/api/autocomplete")) autocompleteCalls.push(JSON.parse((init?.body as string) || "{}"));
+      return { ok: true, status: 200, json: async () => ({ completion: " world" }) } as any;
+    }));
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<Harness />);
+    });
+    const editor = latestEditor;
+    await act(async () => {
+      editor.chain().focus().insertContent("hello").run();
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    expect(autocompleteCalls.length).toBeGreaterThanOrEqual(1);
+    expect(String(autocompleteCalls[0].prefix || "")).toContain("hello");
+    await act(async () => root!.unmount());
+    host.remove();
+    root = null;
+    host = null;
   });
 });

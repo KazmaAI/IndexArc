@@ -222,6 +222,8 @@ export interface UseScratchEditorArgs {
   serverLoaded: RefObject<boolean>;
   onOpenWikilink?: (title: string) => void;
   onCopyVaultReference?: (keyName: string) => void | Promise<void>;
+  /** Debounced ghost-text trigger fired from onUpdate (typing). Optional. */
+  onEditorTyping?: (editor: any) => void;
 }
 
 const titleSaveTimers = new Map<string, number>();
@@ -262,7 +264,9 @@ function writeSelectionClipboard(view: EditorView, event: ClipboardEvent, cut: b
 
 // The TipTap editor instance, the exit-flush hook, and per-tab content/BIDI sync.
 // Moved verbatim from ScratchpadTab (R3.4); the component wires the inputs.
-export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded, onOpenWikilink, onCopyVaultReference }: UseScratchEditorArgs) {
+export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded, onOpenWikilink, onCopyVaultReference, onEditorTyping }: UseScratchEditorArgs) {
+  const onEditorTypingRef = useRef(onEditorTyping);
+  onEditorTypingRef.current = onEditorTyping;
   // Per-tab editor recreation: switching notes creates a fresh editor seeded
   // with that tab's latest HTML, so ProseMirror undo history can never cross
   // tabs. (The old single-editor + setContent switch recorded the content
@@ -437,6 +441,9 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
         const textBefore = editor.state.doc.textBetween(Math.max(0, from - 2), from, "\n");
         setSlashOpen(textBefore.endsWith("/"));
       } catch { setSlashOpen(false); }
+      // Ghost predictions: debounced trigger from typing. The predictions
+      // hook owns cancellation (new keystroke aborts the stale request).
+      try { onEditorTypingRef.current?.(editor); } catch {}
     },
   }, [activeId]);
 

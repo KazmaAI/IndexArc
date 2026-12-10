@@ -175,7 +175,18 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
     window.addEventListener(FOCUS_NOTE_EVENT, onFocus);
     return () => window.removeEventListener(FOCUS_NOTE_EVENT, onFocus);
   }, []);
-  const { tiptap } = useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded, onOpenWikilink: (title) => openWikilinkRef.current(title), onCopyVaultReference: (keyName) => copyVaultReference(keyName, setStatus) });
+  const { tiptap } = useScratchEditor({
+    activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded,
+    onOpenWikilink: (title) => openWikilinkRef.current(title),
+    onCopyVaultReference: (keyName) => copyVaultReference(keyName, setStatus),
+    // Ghost predictions: fired from onUpdate (see useScratchEditor). The
+    // hook cancels any in-flight request, checks protected/enabled state,
+    // and debounces 220ms before calling /api/autocomplete.
+    onEditorTyping: (editor) => {
+      if (!editor || editor.isDestroyed) return;
+      triggerAutocomplete(getPrefixBeforeCaret(editor));
+    },
+  });
 
   // One size for dual-language notes: larger of EN/AR settings so neither
   // script is cramped, without per-script scaling that desyncs the overlay.

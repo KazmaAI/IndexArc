@@ -99,6 +99,16 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 - [x] **3.5 Save-queue failure merge.** Failed flush must keep newest pending snapshot per tab.
 - [x] **3.6 Tab-action race cleanup.** `closeTab` empty-notebook check must use post-await functional state.
 
+## Audit remediation — Phase 4 — editor functionality and UX
+
+- [x] **4.1 Ghost predictions wiring.** Trigger debounced autocomplete from editor update; cancel on typing/selection/blur/tab switch; protected notes never trigger.
+- [-] **4.2 Spell menu stale ranges.** Capture PM positions + expected word; verify before apply; close menu on input/selection change.
+- [ ] **4.3 Paste sanitization.** Sanitize rich paste HTML before any innerHTML sink.
+- [ ] **4.4 Wikilink popup + code blocks.** Popup CSS/clamp/close; CM history/keymap + caret preservation; vault pill focus stability.
+- [ ] **4.5 Remote token prompt UX.** Prompt-once latch, deduped force refresh, masked dialog or documented prompt fallback.
+- [ ] **4.6 Render/performance chain.** Stable EditorPanel props, cached plain text, debounced backlinks, segmenter reuse, spell overlay scroll behavior.
+- [ ] **4.7 Accessibility/i18n.** Keyboard tabs/menus, aria-labels, menuitem roles, alert toast, hardcoded-string i18n sweep.
+
 ## Decisions
 
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.
