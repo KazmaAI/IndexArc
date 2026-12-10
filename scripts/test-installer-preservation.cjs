@@ -9,6 +9,13 @@
 //
 // Prereq: dist-desktop/IndexArc-Setup-*..exe must already exist (CI builds it
 // with `npm run desktop:win` first).
+//
+// SAFETY (2026-12-10 incident): this script OVERWRITES data/vault.json and
+// config/settings.json in the resolved install dir with marker stubs. On a
+// developer machine that dir is the REAL vault root — running it there
+// destroys the live header/settings. It therefore refuses to run unless
+// CI=true (GitHub Actions) or INDEXARC_ALLOW_PRESERVATION_PROOF=1 is set
+// explicitly on a machine with no real vault.
 
 const fs = require("fs");
 const path = require("path");
@@ -66,6 +73,9 @@ function runInstaller(setup, label) {
 
 function main() {
   if (process.platform !== "win32") fail("Windows only");
+  if (process.env.CI !== "true" && process.env.INDEXARC_ALLOW_PRESERVATION_PROOF !== "1") {
+    fail("refusing to run outside CI — this overwrites vault.json/settings.json in the install dir (see header). Set INDEXARC_ALLOW_PRESERVATION_PROOF=1 only on a machine with no real vault.");
+  }
   const setup = findSetup();
 
   const pathBefore = userPathSegments();
