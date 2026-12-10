@@ -263,6 +263,12 @@ function writeSelectionClipboard(view: EditorView, event: ClipboardEvent, cut: b
 // The TipTap editor instance, the exit-flush hook, and per-tab content/BIDI sync.
 // Moved verbatim from ScratchpadTab (R3.4); the component wires the inputs.
 export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, editorHtmlRef, editorRef, lastActiveTabId, lastNonEmptyContentRef, lastSnapshotTimeRef, pastePlainRef, recordSnapshot, setClearedAlert, setSlashOpen, setTabs, settings, tabs, tabsRef, titleTouched, serverLoaded, onOpenWikilink, onCopyVaultReference }: UseScratchEditorArgs) {
+  // Per-tab editor recreation: switching notes creates a fresh editor seeded
+  // with that tab's latest HTML, so ProseMirror undo history can never cross
+  // tabs. (The old single-editor + setContent switch recorded the content
+  // swap itself as an undo step: Ctrl+Z in tab B resurrected tab A's text
+  // and onUpdate then saved it under B.)
+  const initialTabHtml = ensureHtmlParagraphs(contentRef.current[activeId] ?? tabs.find((tab) => tab.id === activeId)?.content ?? "");
   // TipTap industry editor — stable, transactional, BIDI-aware
   const tiptap = useEditor({
     extensions: [
@@ -270,6 +276,9 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
         heading: { levels: [1, 2, 3] },
         dropcursor: { width: 2, color: "var(--accent)" },
         codeBlock: false,
+        // Underline comes from the explicit TiptapUnderline extension below;
+        // StarterKit's built-in copy would register a duplicate.
+        underline: false,
         // TipTap's transactional undo/redo (Ctrl+Z / Ctrl+Y, toolbar buttons).
         // The legacy custom innerHTML snapshot stack below is dormant.
         undoRedo: {},
@@ -298,7 +307,7 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
         showOnlyWhenEditable: true,
       }),
     ],
-    content: "",
+    content: initialTabHtml || "<p></p>",
     editorProps: {
       attributes: {
         class: "note-editor prose max-w-none",
@@ -429,7 +438,7 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
         setSlashOpen(textBefore.endsWith("/"));
       } catch { setSlashOpen(false); }
     },
-  });
+  }, [activeId]);
 
   // Live mirror of the TipTap instance for the once-registered exit hook.
   const tiptapRef = useRef(tiptap);
@@ -487,10 +496,10 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
 
     if (isTabSwitch) {
       lastActiveTabId.current = activeId;
-      // Tab switched: Set content so Ctrl+Z is strictly scoped to this note
-      // Note: clearHistory() was removed — TipTap v3 UndoRedo extension no longer exposes it,
-      // and the custom history stack (historyRef) already handles per-tab undo scoping.
-      tiptap.commands.setContent(html || "<p></p>", { emitUpdate: false });
+      // Tab switched: useEditor recreated the instance seeded with this tab's
+      // HTML (deps [activeId] above), so undo history is already scoped to
+      // this note. Only bookkeeping remains — never setContent here, or the
+      // swap itself becomes an undoable step.
       contentRef.current[activeId] = html;
       editorHtmlRef.current[activeId] = html;
       if (html && html !== "<p></p>") {

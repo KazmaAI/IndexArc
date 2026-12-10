@@ -1,0 +1,113 @@
+// @vitest-environment jsdom
+import React, { act, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useScratchEditor } from "./useScratchEditor";
+import type { ScratchTab, Settings } from "../../types";
+
+let host: HTMLDivElement | null = null;
+let root: ReturnType<typeof createRoot> | null = null;
+let latestEditor: any = null;
+let switchTab: (id: string) => void = () => {};
+
+function Harness() {
+  const [tabs, setTabs] = useState<ScratchTab[]>([
+    { id: "a", title: "Alpha", content: "<p>alpha</p>" } as ScratchTab,
+    { id: "b", title: "Bravo", content: "<p>bravo</p>" } as ScratchTab,
+  ]);
+  const [activeId, setActiveId] = useState("a");
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const contentRef = useRef<Record<string, string>>({});
+  const editorHtmlRef = useRef<Record<string, string>>({});
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const lastActiveTabId = useRef("");
+  const lastNonEmptyContentRef = useRef<Record<string, string>>({});
+  const lastSnapshotTimeRef = useRef<Record<string, number>>({});
+  const pastePlainRef = useRef(false);
+  const titleTouched = useRef<Record<string, boolean>>({});
+  const serverLoaded = useRef(true);
+
+  switchTab = setActiveId;
+  const { tiptap } = useScratchEditor({
+    activeId,
+    activeIdRef,
+    bidiMode: "auto",
+    contentRef,
+    editorHtmlRef,
+    editorRef,
+    lastActiveTabId,
+    lastNonEmptyContentRef,
+    lastSnapshotTimeRef,
+    pastePlainRef,
+    recordSnapshot: async () => {},
+    setClearedAlert: () => {},
+    setSlashOpen: () => {},
+    setTabs,
+    settings: { ui_language: "en" } as Settings,
+    tabs,
+    tabsRef,
+    titleTouched,
+    serverLoaded,
+  });
+  latestEditor = tiptap;
+  return null;
+}
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+});
+
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
+  host?.remove();
+  root = null;
+  host = null;
+  latestEditor = null;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("per-tab undo isolation", () => {
+  it("Ctrl+Z in tab B never resurrects tab A content", async () => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    await act(async () => {
+      root!.render(<Harness />);
+    });
+    const editorA = latestEditor;
+    expect(editorA).toBeTruthy();
+    expect(editorA.getText()).toContain("alpha");
+
+    await act(async () => {
+      editorA.chain().focus().insertContent(" AEDIT").run();
+    });
+    expect(editorA.getText()).toContain("AEDIT");
+
+    await act(async () => {
+      switchTab("b");
+    });
+    const editorB = latestEditor;
+    expect(editorB.getText()).toContain("bravo");
+
+    await act(async () => {
+      editorB.chain().focus().insertContent(" BEDIT").run();
+    });
+    expect(editorB.getText()).toContain("BEDIT");
+
+    await act(async () => {
+      editorB.commands.undo();
+    });
+    await act(async () => {
+      editorB.commands.undo();
+    });
+
+    const text = editorB.getText();
+    expect(text).toContain("bravo");
+    expect(text).not.toContain("alpha");
+    expect(text).not.toContain("AEDIT");
+  });
+});

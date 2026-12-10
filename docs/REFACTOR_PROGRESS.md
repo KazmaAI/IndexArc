@@ -90,6 +90,15 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md`.
 - [x] **2.1 Patch production highs.** Update DOMPurify + electron-updater within range; override ExcelJS transitive `unzipper`/`uuid` to patched versions; reach prod audit high = 0.
 - [x] **2.2 Dev audit + tooling pins.** `npm audit fix` for `cross-spawn`/`tar`/`ws`; add `engines.node`, `.nvmrc`; pin esbuild target; document `postject` pin rationale.
 
+## Audit remediation — Phase 3 — editor data integrity
+
+- [x] **3.1 Per-tab undo isolation.** Recreate editor per tab (fresh history) so Ctrl+Z in tab B can never resurrect tab A content.
+- [-] **3.2 Clear-restore routing.** Restore-cleared must route through `setContent(clearedAlert.tabId, ...)`; never overwrite the currently displayed tab.
+- [ ] **3.3 Initial-load merge preservation.** Typing/new tabs during first server load must survive merge; do not force active tab to `serverTabs[0]`.
+- [ ] **3.4 Stale AI overwrite guards.** Proofread/rewrite must not apply when note changed while request was in flight.
+- [ ] **3.5 Save-queue failure merge.** Failed flush must keep newest pending snapshot per tab.
+- [ ] **3.6 Tab-action race cleanup.** `closeTab` empty-notebook check must use post-await functional state.
+
 ## Decisions
 
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.
