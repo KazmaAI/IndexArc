@@ -35,7 +35,9 @@ describe("LanguageTool deadline + bounded concurrency", () => {
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;
-  });
+    // Explicit: LT init + engine warm-up can exceed the 10s hook default
+    // under coverage instrumentation + parallel load.
+  }, 60_000);
 
   afterAll(async () => {
     lt.check = origCheck;
