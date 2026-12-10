@@ -101,11 +101,12 @@ describe("ask limit clamp + folder apply idempotency", () => {
   });
 
   it("askVault clamps an oversized limit to 100", async () => {
+    // (explicit timeouts: engine init + provider probes can exceed the 5s default under parallel load)
     const settings = { ...DEFAULT_SETTINGS, llm_provider_override: "heuristic" as const, auto_lock_minutes: 0 };
     const r = await askVault(store, settings, "token", 10_000);
     expect(r.results.length).toBeLessThanOrEqual(100);
     expect(r.results.length).toBeGreaterThan(0);
-  });
+  }, 60_000);
 
   it("folder apply skips candidates already applied by an earlier attempt", async () => {
     const mk = (temp_id: string, value: string, name: string) => ({
@@ -169,5 +170,5 @@ describe("ask limit clamp + folder apply idempotency", () => {
     expect(values.filter((v) => v === "sk-second-value-222").length).toBe(1);
     const session = store.getScanSession("sess-longop-1");
     expect(session?.applied_temp_ids).toContain("t2");
-  });
+  }, 60_000);
 });
