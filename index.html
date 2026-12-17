@@ -6,7 +6,7 @@
     <!-- style-src keeps 'unsafe-inline': React sets style attributes and CodeMirror
          injects <style> elements at runtime, so removing it breaks the editor and
          theming. Mirrored by the CSP header in server/app.ts. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'" /> <!-- NOSONAR: unsafe-inline is required by runtime style injection (see above) -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'" /> <!-- //NOSONAR: unsafe-inline is required by runtime style injection (see above) -->
     <link rel="icon" type="image/png" href="/Logo1.png" />
     <link rel="apple-touch-icon" href="/Logo1.png" />
     <meta name="theme-color" content="#0b1020" />

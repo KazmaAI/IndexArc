@@ -40,10 +40,14 @@ const filePath = typeof spec.filePath === "string" && spec.filePath ? path.resol
 if (filePath && path.extname(filePath).toLowerCase() !== kind) {
   throw new Error(`Refusing to parse ${path.extname(filePath) || "an extensionless file"} as ${kind}`);
 }
-const buf = filePath
-  ? // NOSONAR: the path is the document the caller explicitly opened; it is absolute, its extension must match the parser kind, and the parse worker has no vault access.
-    fs.readFileSync(filePath)
-  : Buffer.from((spec.data as Uint8Array).buffer, (spec.data as Uint8Array).byteOffset, (spec.data as Uint8Array).byteLength);
+const buf = (() => {
+  if (!filePath) {
+    const data = spec.data as Uint8Array;
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  }
+  // Absolute, extension-checked, and the parse worker has no vault access.
+  return fs.readFileSync(filePath); // NOSONAR: the path is the document the caller explicitly opened.
+})();
 const work =
   spec.mode === "docxHtml"
     ? parseDocxHtmlInProcess(buf)

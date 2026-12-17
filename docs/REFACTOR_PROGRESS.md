@@ -192,6 +192,7 @@ Inventory: SonarCloud API, 192 issues across 82 files. One commit per green slic
 - [x] **D2. Install scripts, CSP review, CI publish guard.** `npm ci --ignore-scripts` in CI and Docker; `--publish never` on the CI installer build; CSP `style-src 'unsafe-inline'` accepted with `NOSONAR` and rationale.
 - [x] **D3. CLI hardening.** Server URLs reduced to a validated http(s) origin; success logs no longer echo runtime paths; capture ids validated before logging; secret env names/values validated with loader-critical names refused; Windows commands resolved without a shell.
 - [x] **D4. Path-injection review.** Parse worker refuses a file whose extension does not match the parser kind; remaining document-window and developer-script flows (explicit user-chosen paths, already containment-checked) are accepted with targeted `NOSONAR` comments.
+- [x] **D5. Suppression syntax.** The HTML analyzer only matches `//NOSONAR` inside a comment, and the parse-worker suppression moved onto the sink line itself.
 
 ## Decisions
 
