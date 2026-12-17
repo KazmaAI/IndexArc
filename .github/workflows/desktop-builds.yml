@@ -69,7 +69,7 @@ jobs:
           sudo apt-get install -y libarchive-tools rpm
 
       - name: Install Dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # vault-core.node is built from source (crates/vault-core), never tracked.
       # GitHub runners ship Rustup/Cargo for the host target.

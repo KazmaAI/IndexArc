@@ -181,6 +181,16 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 11.
 - [x] **11.3 Signing decision.** Unsigned-release posture documented in RELEASE_VERIFICATION_REPORT.md: SmartScreen manual install, update-install disabled on unsigned builds, Azure/SignPath secrets are the revisit trigger. Document the unsigned-release posture in release records.
 - [x] **11.4 Final records.** RELEASE_VERIFICATION_REPORT.md re-dated with counts/audits/signing; ADR sweep (rollback 6.4, macOS 9.5, ExcelJS 2.3, hosted-key/CLI-capture in SECURITY); final status review clean. `RELEASE_VERIFICATION_REPORT.md` re-dated with counts; progress fully `[x]`; ADR sweep; final git status review.
 
+## SonarCloud remediation (2026-12-17)
+
+Inventory: SonarCloud API, 192 issues across 82 files. One commit per green slice on `feat/billion-dollar-upgrade`.
+
+- [x] **A. Mechanical, accessibility, and regex escapes.** 39 files (`44fbe61`).
+- [x] **B. Floating promises.** 19 files (`e77fe3a`).
+- [x] **C. Backtracking regular expressions.** 48 rewrites, each verified with `scslre` (`08da1ad`).
+- [x] **D1. Absolute OS commands + open-external.** `reg.exe`/`where.exe`/`powershell.exe`/`taskkill.exe` resolve from System32, `cargo` prefers the rustup binary, CLI chmod is `0o750`, and `open-external` normalizes through `new URL` (`b1eb6a5`).
+- [x] **D2. Install scripts, CSP review, CI publish guard.** `npm ci --ignore-scripts` in CI and Docker; `--publish never` on the CI installer build; CSP `style-src 'unsafe-inline'` accepted with `NOSONAR` and rationale.
+
 ## Decisions
 
 - Phase 7.5 locked policy: spellcheck routes stay token-only reachable while locked (deliberate, documented in `server/app.ts` + route-matrix). Rationale: endpoints serve only client-supplied words and local dictionaries; public-LT egress remains separately opt-in (`languagetool_enabled`). The deadline/concurrency/cap hardening is the substantive fix.
@@ -188,3 +198,5 @@ Plan: `docs/AUDIT_REMEDIATION_PLAN_2026-12-10.md` Phase 11.
 - Phase 4 uses `Intl.PluralRules` and the existing typed dictionary unless a Paraglide compile step drops in without a Vite rewrite. Rationale: every current key must keep resolving. Logged again if the choice changes.
 - Phase 6 does not start a SQLCipher C build while `cl`, `clang`, and `cc` are missing. Rustup may still be installed for the Rust crate. The per-record fallback is the expected store if a C compiler never appears.
 - 2026-12-17 maintenance refresh: removed `build.electronDist` so electron-builder downloads the matching Electron runtime itself (Electron 44's lazy binary no longer populates `node_modules/electron/dist` after fresh `npm ci`); applied the minor/patch dependency group from PR #20 plus Vite 6.4.6 (critical audit fix) and aligned `@tiptap/extension-text-style` to 3.35.2; upgraded Actions pins (CodeQL 4.39.6, checkout 7.0.1, setup-node 7.1.0, upload-artifact 7.0.2, download-artifact 8.0.2, SignPath 3.0). Deferred major npm PRs #8–#16 (Electron 45 conflicts with the hardened Electron 44 shell; others need coordinated migrations).
+- 2026-12-17 SonarCloud decision (Web:S7039): keep `style-src 'self' 'unsafe-inline'`. React sets inline style attributes across the UI and CodeMirror 6 injects `<style>` elements at runtime; CSP nonces/hashes cannot cover dynamically generated styles, so removing the allowance would break the editor and theming. The meta tag carries a `NOSONAR` with the rationale and `server/app.ts` mirrors it.
+- 2026-12-17 SonarCloud decision (S6505): `npm ci --ignore-scripts` is safe here. `electron` 44 declares no install script, `esbuild` resolves its prebuilt optional-dependency binary at runtime, `@google/genai`'s preinstall is a no-op echo, and `protobufjs` only writes a CLI shim. CI and Docker builds run the real build steps explicitly afterwards.

@@ -80,7 +80,7 @@ export function createApp({ paths, store, audit, watchers }: CreateAppDeps): { a
   const CSP_DIRECTIVES = [
     "default-src 'self'",
     "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'", // React inline style attributes
+    "style-src 'self' 'unsafe-inline'", // React style attributes + CodeMirror runtime <style>
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     "connect-src 'self'",

@@ -8,7 +8,7 @@ COPY package.json package-lock.json* ./
 # Install all dependencies (including devDependencies for build tools) from
 # the lockfile — the `|| npm install` fallback masked lockfile drift and
 # silently resolved semver ranges instead (non-reproducible builds).
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 # Copy source code files (.dockerignore keeps vault data/secrets out)
 COPY . .
@@ -34,7 +34,7 @@ COPY --from=builder /app/dictionaries ./dictionaries
 COPY --from=builder /app/shared ./shared
 
 # Install production-only dependencies from the lockfile, drop npm cache
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # Don't run as root; pre-create the vault dir with node ownership (bind/named
 # volumes inherit this on first mount).

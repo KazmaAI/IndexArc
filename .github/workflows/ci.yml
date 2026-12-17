@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Build vault-core native addon
         run: node scripts/build-native.mjs
       - name: Typecheck (tsc --noEmit)
@@ -53,7 +53,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Benchmark (fails if a budget is exceeded)
         run: npm run bench
         env:
@@ -91,7 +91,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Build vault-core native addon
         run: node scripts/build-native.mjs
       - name: Playwright (Electron)
@@ -116,7 +116,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Build vault-core native addon
         run: node scripts/build-native.mjs
       - name: Build UI + server bundle
@@ -126,7 +126,7 @@ jobs:
       - name: Build the standalone CLI
         run: npm run build:cli
       - name: Build Windows installer (portable + NSIS)
-        run: npx electron-builder --win portable nsis --x64
+        run: npx electron-builder --win portable nsis --x64 --publish never
         env:
           # CI has no signing identity; the artifacts remain unsigned (see
           # docs/RELEASE.md for the signing prerequisite).
