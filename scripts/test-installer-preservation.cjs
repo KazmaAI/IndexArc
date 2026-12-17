@@ -46,7 +46,7 @@ function installLocation() {
     const out = execFileSync("reg", ["query", "HKCU\\Software\\IndexArc", "/v", "InstallLocation"], {
       encoding: "utf8",
     });
-    const m = out.match(/REG_SZ\s+(.+)$/m);
+    const m = out.match(/REG_SZ\s+(\S.*|)$/m);
     if (m) return m[1].trim();
   } catch {}
   return path.join(os.homedir(), ".IndexArc");
@@ -56,14 +56,14 @@ function installLocation() {
 function userPathSegments() {
   try {
     const out = execFileSync("reg", ["query", "HKCU\\Environment", "/v", "Path"], { encoding: "utf8" });
-    const m = out.match(/REG_(?:EXPAND_)?SZ\s+(.*)$/m);
+    const m = out.match(/REG_(?:EXPAND_)?SZ\s+(\S.*|)$/m);
     return m ? m[1].trim().split(";").filter(Boolean) : [];
   } catch {
     return [];
   }
 }
 
-const sameDir = (a, b) => a.replace(/\\+$/, "").toLowerCase() === b.replace(/\\+$/, "").toLowerCase();
+const sameDir = (a, b) => a.replace(/(^|[^\\])\\+$/, "$1").toLowerCase() === b.replace(/(^|[^\\])\\+$/, "$1").toLowerCase();
 
 function runInstaller(setup, label) {
   console.log(`[installer-preservation] ${label}: running ${path.basename(setup)} /S …`);

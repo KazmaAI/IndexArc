@@ -132,7 +132,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   const recordSnapshot = useCallback(
     async (tabId: string, content: string, reason?: string) => {
       if (!content || content === "<p></p>") return;
-      const plain = content.replace(/<[^>]+>/g, "").trim();
+      const plain = content.replace(/<[^<>]+>/g, "").trim();
       if (!plain) return;
       const curTab = tabs.find((x) => x.id === tabId);
       const title = curTab?.title || "Note";

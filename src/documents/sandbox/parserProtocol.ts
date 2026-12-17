@@ -19,7 +19,7 @@ export function sanitizeParserMessage(data: unknown): ParserTextMessage | null {
   if (typeof record.text !== "string") return null;
   if ("api" in record || "html" in record || "script" in record) return null;
   const text = record.text
-    .replace(/<[^>]*>/g, "")
+    .replace(/<[^<>]*>/g, "")
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
     .slice(0, 2_000_000);
   return { type: "text", text, source: record.source as ParserTextMessage["source"] };

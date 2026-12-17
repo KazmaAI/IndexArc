@@ -275,7 +275,7 @@ function loadPortableRoot() {
   // A persisted root is only trustworthy if it still holds data — an empty
   // (or dev-artifact) folder must never hijack the portable root.
   const out = regQuery(REG_KEY, REG_VALUE);
-  const m = out.match(/REG_SZ\s+(.+)$/m);
+  const m = out.match(/REG_SZ\s+(\S.*|)$/m);
   if (m) {
     const r = m[1].trim();
     if (r && fs.existsSync(r) && findExistingVaultRoot([r])) return r;
@@ -348,7 +348,7 @@ function getPortableRoot() {
   let prevInstall = null;
   {
     const out = regQuery("HKCU\\Software\\IndexArc", "InstallLocation");
-    const m = out.match(/REG_SZ\s+(.+)$/m);
+    const m = out.match(/REG_SZ\s+(\S.*|)$/m);
     if (m) prevInstall = m[1].trim();
   }
   const existing = findExistingVaultRoot([
@@ -1543,7 +1543,7 @@ const fileAssoc = require("./shared/file-assoc.cjs");
 
 /** @param {string} root @param {string} raw */
 function existingDoc(root, raw) {
-  const cleaned = String(raw || "").replace(/^"+|"+$/g, "");
+  const cleaned = String(raw || "").replace(/^"+/, "").replace(/(^|[^"])"+$/g, "$1");
   const classified = docFiles.classifyDocPath(root, cleaned);
   if (!classified.ok) return "";
   try {

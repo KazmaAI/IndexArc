@@ -164,7 +164,7 @@ export function htmlToMarkdown(html: string): { markdown: string; loss: FormatLo
   if (!html || !looksLikeStoredHtml(html)) return { markdown: html || "", loss: EMPTY_LOSS() };
   const doc = new DOMParser().parseFromString(html, "text/html");
   const loss = EMPTY_LOSS();
-  const markdown = renderBlocks([...doc.body.childNodes], loss).replace(/\n+$/, "\n");
+  const markdown = renderBlocks([...doc.body.childNodes], loss).replace(/(^|[^\n])\n+$/, "$1\n");
   return { markdown: markdown === "\n" ? "" : markdown, loss };
 }
 

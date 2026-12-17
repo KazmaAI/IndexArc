@@ -104,8 +104,8 @@ export const NoteDetailModal: React.FC<NoteDetailModalProps> = ({
     try {
       const ok = await onSaveEntry(entry.id, {
         name: editTitle,
-        notes: editBody.replace(/<[^>]*>/g, ""),
-        value: editBody.replace(/<[^>]*>/g, ""),
+        notes: editBody.replace(/<[^<>]*>/g, ""),
+        value: editBody.replace(/<[^<>]*>/g, ""),
         raw_fragment: editBody,
       });
       if (ok) {

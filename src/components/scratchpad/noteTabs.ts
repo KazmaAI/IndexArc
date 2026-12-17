@@ -11,7 +11,7 @@ export function smartFormatParagraphs(content: string): string {
   let text = content
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|h[1-6]|li|tr|blockquote|article|section)>/gi, "\n\n")
-    .replace(/<[^>]+>/g, ""); // Strip remaining HTML tags
+    .replace(/<[^<>]+>/g, ""); // Strip remaining HTML tags
 
   // 2. Decode HTML entities
   text = text
@@ -28,13 +28,13 @@ export function smartFormatParagraphs(content: string): string {
   // 4. Intelligently insert breaks for combined single-block text:
   // (a) Split on bullet characters and numbered list items (e.g., " 1. ", " 2) ", " - ", " • ")
   text = text
-    .replace(/(\s+)(\d+[\.\)]\s+)/g, "\n\n$2")
-    .replace(/(\s+)(\(\d+\)\s+)/g, "\n\n$2")
-    .replace(/(\s+)([-*•–—]\s+)/g, "\n\n$2");
+    .replace(/(^|\S)(\s+)(\d+[\.\)]\s+)/g, "$1\n\n$3")
+    .replace(/(^|\S)(\s+)(\(\d+\)\s+)/g, "$1\n\n$3")
+    .replace(/(^|\S)(\s+)([-*•–—]\s+)/g, "$1\n\n$3");
 
   // (b) Split on header/field colons (e.g. " Note: ", " Title: ", " ملاحظة: ")
   text = text
-    .replace(/(\s+)([A-Za-z\u0600-\u06FF\s]{2,25}:(?:\s+))/g, "\n\n$2");
+    .replace(/(^|\S)(\s+)([A-Za-z\u0600-\u06FF][A-Za-z\u0600-\u06FF\s]{1,24}:(?:\s+))/g, "$1\n\n$3");
 
   // (c) Split after sentence terminators (. ! ? ؟ ؛ ;) followed by space
   text = text

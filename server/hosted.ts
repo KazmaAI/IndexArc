@@ -29,7 +29,7 @@ export function normalizeCloudflareTeamDomain(value: string): string {
   if (!domain) return "";
   if (domain.startsWith("https://")) domain = domain.slice("https://".length);
   else if (domain.startsWith("http://")) throw new Error("CF_ACCESS_TEAM_DOMAIN must not use http://");
-  domain = domain.replace(/\/+$/g, "");
+  domain = domain.replace(/(^|[^/])\/+$/g, "$1");
   if (!domain || domain.includes("/") || domain.includes("@") || domain.includes("?") || domain.includes("#")) throw new Error("CF_ACCESS_TEAM_DOMAIN must be a bare team domain or full https origin");
   if (!domain.endsWith(".cloudflareaccess.com")) domain += ".cloudflareaccess.com";
   if (!/^[a-z0-9.-]+\.cloudflareaccess\.com$/.test(domain)) throw new Error("CF_ACCESS_TEAM_DOMAIN is malformed");
@@ -53,7 +53,7 @@ export function parseHostedConfig(env: NodeJS.ProcessEnv = process.env): HostedC
   const teamDomain = normalizeCloudflareTeamDomain(required("CF_ACCESS_TEAM_DOMAIN"));
   const accessAud = required("CF_ACCESS_AUD");
   const ownerEmail = required("OWNER_EMAIL").toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) throw new Error("OWNER_EMAIL is malformed");
+  if (!/^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/.test(ownerEmail)) throw new Error("OWNER_EMAIL is malformed");
   const apiToken = required("INDEXARC_API_TOKEN");
   if (!/^[0-9a-fA-F]{64}$/.test(apiToken)) throw new Error("INDEXARC_API_TOKEN must be 64 hexadecimal characters");
   if (env.INDEXARC_ALLOW_BOOTSTRAP === "1") throw new Error("INDEXARC_ALLOW_BOOTSTRAP=1 is forbidden when HOSTED=1");
@@ -149,7 +149,7 @@ export function endpointLoopbackOrConfigured(requested: string, kind: "ollama" |
   if (isLoopbackEndpoint(value)) return true;
   const envNames = kind === "ollama" ? ["INDEXARC_OLLAMA_BASE_URL", "OLLAMA_BASE_URL"] : ["INDEXARC_LOCAL_OPENAI_BASE_URL", "LOCAL_OPENAI_BASE_URL"];
   const configured = envNames.map((name) => env[name]).filter((candidate): candidate is string => typeof candidate === "string" && !!candidate.trim());
-  const normalize = (endpoint: string) => { try { return new URL(endpoint).toString().replace(/\/+$/, ""); } catch { return ""; } };
+  const normalize = (endpoint: string) => { try { return new URL(endpoint).toString().replace(/(^|[^/])\/+$/, "$1"); } catch { return ""; } };
   const normalizedRequested = normalize(value);
   return !!normalizedRequested && configured.some((endpoint) => normalize(endpoint) === normalizedRequested);
 }

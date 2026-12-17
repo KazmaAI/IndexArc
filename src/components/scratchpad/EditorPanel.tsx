@@ -137,7 +137,7 @@ export function EditorPanel() {
       loss.textColor ? `${loss.textColor} text-color` : "",
     ].filter(Boolean);
     const warning = losses.length ? ` Warning: ${losses.join(" + ")} formatting cannot be preserved in Markdown.` : "";
-    const baseName = title.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").replace(/[. ]+$/g, "").trim() || "Note";
+    const baseName = title.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_").replace(/(^|[^. ])[. ]+$/g, "$1").trim() || "Note";
     const filename = `${baseName}.md`;
 
     const electron = window.electronAPI;

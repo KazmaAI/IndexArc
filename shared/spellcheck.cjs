@@ -1419,7 +1419,7 @@ async function checkEnglishWord(w, enSpell) {
   if (!clean || clean.length <= 1) return true;
 
   if (/^[A-Z]{2,6}$/.test(clean)) return true;
-  if (/[a-z][A-Z]/.test(clean) || /[A-Z]{2,}[a-z]/.test(clean)) return true;
+  if (/[a-z][A-Z]/.test(clean) || /(?:^|[^A-Z])[A-Z]{2,}[a-z]/.test(clean)) return true;
 
   const lower = clean.toLowerCase();
   if (USER_CUSTOM_WORDS.has(clean) || USER_CUSTOM_WORDS.has(lower) || EN_EXTRA_WORDS.has(lower)) {

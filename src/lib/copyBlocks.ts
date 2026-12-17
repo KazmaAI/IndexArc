@@ -39,7 +39,7 @@ function splitLines(src: string): SrcLine[] {
   return lines;
 }
 
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})\s*$/;
 const TRIPLE_OPEN = /^ {0,3}(""")/;
 const TRIPLE_OPEN_SQ = /^ {0,3}(''')/;
@@ -87,7 +87,7 @@ export function extractCopyBlocks(input: string): CopyBlock[] {
 
     // Fenced code block: ```…``` or ~~~…~~~ (closing fence at least as long).
     const fence = line.match(FENCE_OPEN);
-    if (fence && !(fence[1][0] === "`" && fence[2].includes("`"))) {
+    if (fence && !(fence[1][0] === "`" && line.slice(fence[0].length).includes("`"))) {
       const ch = fence[1][0];
       const len = fence[1].length;
       const content: string[] = [];
@@ -171,7 +171,7 @@ export function isTopLevelDomBlock(el: Element): boolean {
 export function copyTextForDomBlock(el: Element): string {
   const kind: CopyBlockKind = el.tagName.toLowerCase() === "pre" ? "code" : "quote";
   const raw = kind === "code" ? el.textContent || "" : fragmentToText((el as HTMLElement).innerHTML);
-  return raw.replace(/^\n+/, "").replace(/\n+$/, "");
+  return raw.replace(/^\n+/, "").replace(/(^|[^\n])\n+$/, "$1");
 }
 
 /** HTML → text with the same block rules as `htmlToPlainText` in noteHtml. */

@@ -25,17 +25,17 @@ function parsePublisherNames(text) {
   const lines = text.split(/\r?\n/);
   const out = [];
   for (let i = 0; i < lines.length; i++) {
-    const m = /^publisherName:\s*(.*)$/.exec(lines[i]);
+    const m = /^publisherName:\s*/.exec(lines[i]);
     if (!m) continue;
-    const inline = m[1].trim();
+    const inline = lines[i].slice(m[0].length).trim();
     if (inline && inline !== "[]") {
       out.push(inline.replace(/^['"]|['"]$/g, ""));
       continue;
     }
     for (let j = i + 1; j < lines.length; j++) {
-      const item = /^\s*-\s*(.+)$/.exec(lines[j]);
-      if (!item) break;
-      out.push(item[1].trim().replace(/^['"]|['"]$/g, ""));
+      const item = /^\s*-/.exec(lines[j]);
+      if (!item || item[0].length === lines[j].length) break;
+      out.push(lines[j].slice(item[0].length).trim().replace(/^['"]|['"]$/g, ""));
     }
   }
   return out.filter(Boolean);

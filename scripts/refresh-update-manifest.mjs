@@ -44,8 +44,14 @@ async function rebuildBlockmap(file) {
 
 const text = fs.readFileSync(manifest, "utf8");
 const lines = text.split(/\r?\n/);
-const urls = [...new Set(lines.map((l) => /^\s*-\s*url:\s*(.+?)\s*$/.exec(l)?.[1]).filter(Boolean))];
-const topPath = lines.map((l) => /^path:\s*(.+?)\s*$/.exec(l)?.[1]).find(Boolean);
+const urls = [...new Set(lines.map((l) => {
+  const m = /^\s*-\s*url:\s*/.exec(l);
+  return m ? l.slice(m[0].length).trim() : "";
+}).filter(Boolean))];
+const topPath = lines.map((l) => {
+  const m = /^path:\s*/.exec(l);
+  return m ? l.slice(m[0].length).trim() : "";
+}).find(Boolean);
 if (!urls.length) {
   console.error(`No files listed in ${manifest}`);
   process.exit(1);
@@ -66,9 +72,9 @@ for (const url of urls) {
 // Rewrite in place, keeping every other line as it was.
 let current = null;
 const out = lines.map((l) => {
-  const u = /^(\s*-\s*url:\s*)(.+?)\s*$/.exec(l);
-  if (u) {
-    current = u[2];
+  const u = /^(\s*-\s*url:\s*)/.exec(l);
+  if (u && l.slice(u[0].length).trim()) {
+    current = l.slice(u[0].length).trim();
     return l;
   }
   if (/^\S/.test(l)) current = null;

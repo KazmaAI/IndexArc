@@ -63,7 +63,7 @@ export function parseEnv(text: string): ImportResult {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
-    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.*)$/.exec(line);
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(\S.*|)$/.exec(line);
     if (!m) {
       skipped["unparsed line"] = (skipped["unparsed line"] || 0) + 1;
       continue;
@@ -75,7 +75,7 @@ export function parseEnv(text: string): ImportResult {
       // One pass, so "\\n" stays a backslash + n.
       if (dq) v = v.replace(/\\(.)/g, (_m, c: string) => (c === "n" ? "\n" : c === "r" ? "\r" : c === "t" ? "\t" : c));
     } else {
-      v = v.replace(/\s+#.*$/, "").trim();
+      v = v.replace(/(^|\S)\s+#.*$/, "$1").trim();
     }
     if (!v) {
       skipped["empty value"] = (skipped["empty value"] || 0) + 1;

@@ -43,7 +43,7 @@ export function envKey(name: string): string {
   let k = String(name || "SECRET")
     .normalize("NFKD")
     .replace(/[^\w]+/g, "_")
-    .replace(/^_+|_+$/g, "")
+    .replace(/^_+/, "").replace(/(^|[^_])_+$/g, "$1")
     .toUpperCase();
   if (!k) k = "SECRET";
   if (/^\d/.test(k)) k = `_${k}`;

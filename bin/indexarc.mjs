@@ -104,8 +104,8 @@ async function pipeRequest(pipePath, method, requestPath, body) {
 }
 
 function serverUrl(flags) {
-  if (flags.url) return flags.url.replace(/\/+$/, "");
-  if (process.env.INDEXARC_URL) return process.env.INDEXARC_URL.replace(/\/+$/, "");
+  if (flags.url) return flags.url.replace(/(^|[^/])\/+$/, "$1");
+  if (process.env.INDEXARC_URL) return process.env.INDEXARC_URL.replace(/(^|[^/])\/+$/, "$1");
   try {
     const j = JSON.parse(fs.readFileSync(runtimeFile, "utf8"));
     if (typeof j.url === "string") return j.url;

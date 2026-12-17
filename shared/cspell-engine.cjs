@@ -116,7 +116,7 @@ async function isWordCorrect(word, lang = "en,ar") {
 
   // Numbers, uppercase acronyms, camelCase code symbols
   if (/^\d+$/.test(clean) || /^[A-Z]{2,6}$/.test(clean)) return true;
-  if (/[a-z][A-Z]/.test(clean) || /[A-Z]{2,}[a-z]/.test(clean)) return true;
+  if (/[a-z][A-Z]/.test(clean) || /(?:^|[^A-Z])[A-Z]{2,}[a-z]/.test(clean)) return true;
 
   try {
     const cspell = await loadCSpellModule();

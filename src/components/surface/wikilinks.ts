@@ -3,7 +3,7 @@ export interface NoteRef {
   content: string;
 }
 
-export const LINK_RE = /\[\[([^\]\n]+)\]\]/g;
+export const LINK_RE = /\[\[([^\[\]\n]+)\]\]/g;
 export const normalizeTitle = (title: string): string => title.trim().toLocaleLowerCase();
 
 function maskHtmlCode(content: string): string {

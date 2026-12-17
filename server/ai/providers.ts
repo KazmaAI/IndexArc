@@ -346,7 +346,7 @@ const CRED_PROSE_RE =
 
 /** One whitespace token that looks like raw key material (not prose/URLs). */
 function looksLikeRawSecretToken(rawTok: string): boolean {
-  const t = rawTok.replace(/^["'`(]+|["'`),.:;]+$/g, "");
+  const t = rawTok.replace(/^["'`(]+/, "").replace(/(^|[^"'`),.:;])["'`),.:;]+$/g, "$1");
   if (t.length < 20) return false;
   if (/^(?:https?|ftp):\/\//i.test(t)) return false; // URLs are notes, not secrets
   if (/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(t)) return true; // JWT
@@ -562,7 +562,7 @@ function extractContinuation(prefix: string, rawCompletion: string): string | nu
 
   comp = comp.replace(/^[.,;:!?\s]+/, "").trim();
   if (comp.length > 50) {
-    comp = comp.slice(0, 50).replace(/\s+\S*$/, "").trim();
+    comp = comp.slice(0, 50).replace(/(^|\S)\s+\S*$/, "$1").trim();
   }
   if (!comp || comp.length <= 1) return null;
   return comp;

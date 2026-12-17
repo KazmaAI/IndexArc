@@ -22,7 +22,7 @@ function isBlank(line: string): boolean {
  * a wider gap keeps one blank only for that wider gap.
  */
 export function normalizePastedPlain(text: string): string {
-  const raw = normalizeNewlines(text).replace(/[ \t]+\n/g, "\n").replace(/\n+$/g, "").replace(/^\n+/g, "");
+  const raw = normalizeNewlines(text).replace(/(?<![ \t])[ \t]+\n/g, "\n").replace(/(^|[^\n])\n+$/g, "$1").replace(/^\n+/g, "");
   if (!raw) return "";
   const lines = raw.split("\n");
   const contentAt: number[] = [];
@@ -72,7 +72,7 @@ export function plainToParagraphHtml(text: string): string {
 export function plainToSimpleHtml(text: string): string {
   if (!text) return "";
   return normalizeNewlines(text)
-    .replace(/\n+$/g, "")
+    .replace(/(^|[^\n])\n+$/g, "$1")
     .split("\n")
     .map((l) => `<div>${l ? escapeHtml(l) : "<br>"}</div>`)
     .join("");

@@ -17,7 +17,7 @@ function loadPersistedRoot(): string | null {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     } as any);
-    const m = out.match(/REG_SZ\s+(.+)$/m);
+    const m = out.match(/REG_SZ\s+(\S.*|)$/m);
     if (m) {
       const r = m[1].trim();
       if (r && fs.existsSync(r)) return r;

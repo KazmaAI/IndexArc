@@ -377,9 +377,9 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
       contentRef.current[id] = html;
       editorHtmlRef.current[id] = html;
 
-      const plainText = html.replace(/<[^>]+>/g, "").trim();
+      const plainText = html.replace(/<[^<>]+>/g, "").trim();
       const prevNonEmpty = lastNonEmptyContentRef.current[id] || "";
-      const prevTextLength = prevNonEmpty.replace(/<[^>]+>/g, "").trim().length;
+      const prevTextLength = prevNonEmpty.replace(/<[^<>]+>/g, "").trim().length;
 
       if (plainText.length > 0) {
         lastNonEmptyContentRef.current[id] = html;

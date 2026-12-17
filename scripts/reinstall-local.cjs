@@ -18,7 +18,7 @@ const setupPath = path.join(dir, setup);
 function installLocation() {
   try {
     const out = execFileSync("reg", ["query", "HKCU\\Software\\IndexArc", "/v", "InstallLocation"], { encoding: "utf8" });
-    const m = out.match(/REG_SZ\s+(.+)$/m);
+    const m = out.match(/REG_SZ\s+(\S.*|)$/m);
     if (m) return m[1].trim();
   } catch {}
   return path.join(os.homedir(), ".IndexArc");
