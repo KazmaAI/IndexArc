@@ -38,6 +38,25 @@ class CliError extends Error {
   }
 }
 
+// The runtime file and INDEXARC_URL are user-writable input. Only a plain
+// http(s) origin is ever used: credentials, paths and query strings from them
+// must never end up in a request URL.
+function safeServerUrl(raw) {
+  let parsed;
+  try {
+    parsed = new URL(String(raw));
+  } catch {
+    throw new CliError(`Invalid IndexArc server URL: ${raw}`, EXIT.usage);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new CliError(`Unsupported IndexArc server URL scheme: ${parsed.protocol}`, EXIT.usage);
+  }
+  if (parsed.username || parsed.password || parsed.search) {
+    throw new CliError("The IndexArc server URL must not embed credentials or query parameters.", EXIT.usage);
+  }
+  return parsed.origin;
+}
+
 function parseArgs(argv) {
   const out = { _: [], rest: null, flags: {} };
   for (let i = 0; i < argv.length; i++) {
@@ -103,15 +122,18 @@ async function pipeRequest(pipePath, method, requestPath, body) {
   return data;
 }
 
-function serverUrl(flags) {
-  if (flags.url) return flags.url.replace(/(^|[^/])\/+$/, "$1");
-  if (process.env.INDEXARC_URL) return process.env.INDEXARC_URL.replace(/(^|[^/])\/+$/, "$1");
+function runtimeUrl() {
   try {
     const j = JSON.parse(fs.readFileSync(runtimeFile, "utf8"));
-    if (typeof j.url === "string") return j.url;
+    return typeof j.url === "string" ? j.url : null;
   } catch {
-    /* fall through */
+    return null;
   }
+}
+
+function serverUrl(flags) {
+  const raw = flags.url || process.env.INDEXARC_URL || runtimeUrl();
+  if (raw) return safeServerUrl(raw);
   throw new CliError("IndexArc does not seem to be running (no runtime file). Start the app, or set INDEXARC_URL.");
 }
 
@@ -194,6 +216,43 @@ async function fetchEnv(args) {
   return data.env;
 }
 
+// The server hands back KEY=value pairs. Each name must be a real environment
+// variable name and must not redirect the child's loader or shell.
+const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const BLOCKED_ENV = new Set([
+  "PATH", "PATHEXT", "COMSPEC", "NODE_OPTIONS", "NODE_PATH",
+  "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH",
+  "PYTHONPATH", "PERL5LIB", "RUBYOPT", "BASH_ENV", "ENV", "SHELLOPTS", "PROMPT_COMMAND",
+]);
+
+function childEnvironment(env) {
+  const out = { ...process.env };
+  for (const [k, v] of Object.entries(env || {})) {
+    if (!ENV_NAME_RE.test(k)) throw new CliError(`Refusing environment variable with an invalid name: ${JSON.stringify(k)}.`);
+    const blocked = process.platform === "win32" ? BLOCKED_ENV.has(k.toUpperCase()) : BLOCKED_ENV.has(k);
+    if (blocked) throw new CliError(`Refusing to override ${k}: it changes how the child process is loaded.`);
+    if (typeof v !== "string" || v.includes("\0")) throw new CliError(`Refusing ${k}: the value must be a string without NUL bytes.`);
+    out[k] = v;
+  }
+  return out;
+}
+
+// Windows: resolve `npm`, `tsc`, … to a real file (PATHEXT) so the command
+// never has to go through a shell. Batch files are the one exception: they can
+// only be started by cmd.exe, which is invoked explicitly with fixed flags.
+function resolveCommand(cmd) {
+  if (process.platform !== "win32") return { file: cmd, isBatch: false };
+  if (/[\\/]/.test(cmd) || path.extname(cmd)) return { file: cmd, isBatch: /\.(cmd|bat)$/i.test(cmd) };
+  const exts = (process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  for (const dir of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, cmd + ext.toLowerCase());
+      if (fs.existsSync(candidate)) return { file: candidate, isBatch: /\.(cmd|bat)$/i.test(candidate) };
+    }
+  }
+  return { file: cmd, isBatch: false };
+}
+
 async function readStdinLine() {
   if (process.stdin.isTTY) process.stderr.write("Paste the CLI token: ");
   const chunks = [];
@@ -250,11 +309,11 @@ async function main(argv) {
         if (result.status === 423) throw new CliError(`Connected to ${pipePath}, but the vault is locked.`, EXIT.locked);
         if (result.status === 401) throw new CliError(`Connected to ${pipePath}, but the token was rejected.`, EXIT.auth);
         if (result.status === 400 && /name or id required/i.test(String(result.data?.error || ""))) {
-          console.log(`Connected to ${pipePath}; token OK; vault unlocked.`);
+          console.log("Connected to IndexArc; token OK; vault unlocked.");
           return EXIT.ok;
         }
         if (result.status >= 400) throw new CliError(result.data?.error || `Request failed (${result.status})`);
-        console.log(`Connected to ${pipePath}; token OK; vault unlocked.`);
+        console.log("Connected to IndexArc; token OK; vault unlocked.");
         return EXIT.ok;
       }
 
@@ -264,7 +323,7 @@ async function main(argv) {
       if (!res) throw new CliError(`Cannot reach IndexArc at ${url}.`);
       if (res.status === 423) throw new CliError(`Connected to ${url}, but the vault is locked.`, EXIT.locked);
       if (res.status === 401) throw new CliError(`Connected to ${url}, but the token was rejected.`, EXIT.auth);
-      console.log(`Connected to ${url}; token OK; vault unlocked.`);
+      console.log("Connected to IndexArc; token OK; vault unlocked.");
       return EXIT.ok;
     }
     case "capture": {
@@ -277,7 +336,10 @@ async function main(argv) {
       }
       if (!text) throw new CliError("Usage: indexarc capture TEXT", EXIT.usage);
       const data = await api(args.flags, "POST", "/api/cli/capture", { text });
-      console.log(data.id);
+      // The id is remote data: only a plain identifier may reach the log.
+      const id = typeof data.id === "string" ? data.id : "";
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) throw new CliError("The server returned an unexpected entry id.");
+      console.log(id);
       return EXIT.ok;
     }
     case "get": {
@@ -295,13 +357,21 @@ async function main(argv) {
     case "run": {
       if (!args.rest?.length) throw new CliError("Usage: indexarc run NAME… -- command [args…]", EXIT.usage);
       const env = await fetchEnv(args);
-      const childEnv = { ...process.env, ...env };
-      // Windows: go through the shell so `npm`, `.cmd` and `.bat` resolve; pass
-      // one pre-quoted command line (args + shell:true is deprecated).
-      const child =
-        process.platform === "win32"
-          ? spawn(args.rest.map((a) => (/[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a)).join(" "), { stdio: "inherit", env: childEnv, shell: true })
-          : spawn(args.rest[0], args.rest.slice(1), { stdio: "inherit", env: childEnv });
+      const childEnv = childEnvironment(env);
+      const [cmd, ...cmdArgs] = args.rest;
+      const resolved = resolveCommand(cmd);
+      let child;
+      if (resolved.isBatch) {
+        const quote = (a) => (/[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
+        const line = [resolved.file, ...cmdArgs].map(quote).join(" ");
+        const comspec = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "cmd.exe");
+        // /d skips AutoRun and /s preserves the outer quotes around the line.
+        // Verbatim arguments: the line is already quoted for cmd.exe, and
+        // Node's default Windows quoting would mangle it.
+        child = spawn(comspec, ["/d", "/s", "/c", `"${line}"`], { stdio: "inherit", env: childEnv, windowsVerbatimArguments: true });
+      } else {
+        child = spawn(resolved.file, cmdArgs, { stdio: "inherit", env: childEnv });
+      }
       for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));
       return await new Promise((resolve) => {
         child.on("error", (e) => {
