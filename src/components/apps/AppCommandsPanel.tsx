@@ -121,9 +121,9 @@ function CommandForm({ t, border, initialName = "", initialCommand = "", onSave,
     }
   };
   return (
-    <form className="px-3 py-2 space-y-1.5" style={{ borderTop: border ? "1px solid var(--border)" : undefined }} onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+    <form className="px-3 py-2 space-y-1.5" style={{ borderTop: border ? "1px solid var(--border)" : undefined }} onSubmit={(e) => { e.preventDefault(); void save(); }} onKeyDown={(e) => e.key === "Escape" && onCancel()}>
       <input ref={focusOnMount} className="app-input w-full text-xs px-2 py-1" dir="auto" placeholder={t("apps_command_name_placeholder")} value={name} onChange={(e) => setName(e.target.value)} aria-label={t("apps_command_name")} />
-      <textarea className="app-input w-full text-xs font-mono px-2 py-1 resize-y" dir="ltr" rows={2} placeholder="npm run deploy -- --prod" value={command} onChange={(e) => setCommand(e.target.value)} aria-label={t("apps_command")} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }} />
+      <textarea className="app-input w-full text-xs font-mono px-2 py-1 resize-y" dir="ltr" rows={2} placeholder="npm run deploy -- --prod" value={command} onChange={(e) => setCommand(e.target.value)} aria-label={t("apps_command")} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void save(); } }} />
       <div className="flex justify-end gap-1">
         <button type="button" className="px-2 py-1 text-xs" style={{ color: "var(--text-muted)" }} onClick={onCancel}><X className="w-3.5 h-3.5 inline" /> {t("apps_cancel")}</button>
         <button type="submit" className="px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 disabled:opacity-50" style={{ background: "var(--accent)", color: "white" }} disabled={busy || !command.trim()}>

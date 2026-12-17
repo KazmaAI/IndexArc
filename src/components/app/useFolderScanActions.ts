@@ -82,7 +82,7 @@ export function useFolderScanActions({ fetchAll, folderPath, folderUseAi, folder
       setScanSession(data);
       setFsBrowserOpen(false);
       setTab("folders");
-      fetchAll();
+      void fetchAll();
     } catch (e: any) {
       showToast(e.message, "error");
     } finally {
@@ -117,7 +117,7 @@ export function useFolderScanActions({ fetchAll, folderPath, folderUseAi, folder
     }).catch(() => {
       // The optimistic UI now disagrees with the server — re-fetch the
       // session so the review shows what is actually persisted.
-      fetchAll();
+      void fetchAll();
     });
   };
 
@@ -138,7 +138,7 @@ export function useFolderScanActions({ fetchAll, folderPath, folderUseAi, folder
     }).then(async (res) => {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     }).catch(() => {
-      fetchAll();
+      void fetchAll();
     });
   };
 
@@ -155,7 +155,7 @@ export function useFolderScanActions({ fetchAll, folderPath, folderUseAi, folder
         fill(t("scan_applied_summary"), { saved: data.saved_count, parked: data.parked_count, discarded: data.discarded_count }), "success"
       );
       setScanSession(null);
-      fetchAll();
+      void fetchAll();
       setTab("home");
     } catch (e: any) {
       showToast(e.message, "error");
@@ -169,7 +169,7 @@ export function useFolderScanActions({ fetchAll, folderPath, folderUseAi, folder
     showConfirm(t("confirm_discard_scan_title"), t("confirm_discard_scan_msg"), async () => {
       await fetch(`/api/folders/sessions/${scanSession.id}/discard`, { method: "POST" });
       setScanSession(null);
-      fetchAll();
+      void fetchAll();
     }, t("discard_btn")).catch((e) => console.error("discard failed:", e?.message || e));
   };
 

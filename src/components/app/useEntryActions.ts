@@ -25,7 +25,7 @@ export function useEntryActions({ fetchAll, setAttention, setEntries, showConfir
         body: JSON.stringify(updates),
       });
       if (res.ok) {
-        fetchAll();
+        void fetchAll();
         return true;
       }
       const err = await res.json().catch(() => null);

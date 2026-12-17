@@ -389,7 +389,7 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
         const lastSnap = lastSnapshotTimeRef.current[id] || 0;
         if (now - lastSnap > 25000) {
           lastSnapshotTimeRef.current[id] = now;
-          recordSnapshot(id, html, "Auto snapshot");
+          void recordSnapshot(id, html, "Auto snapshot");
         }
       } else if (prevTextLength > 30 && plainText.length === 0) {
         // Accidental clear / empty Ctrl+Z detected!
@@ -528,7 +528,7 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
       editorHtmlRef.current[activeId] = html;
       if (html && html !== "<p></p>") {
         lastNonEmptyContentRef.current[activeId] = html;
-        recordSnapshot(activeId, html, "Opened snapshot");
+        void recordSnapshot(activeId, html, "Opened snapshot");
       }
     } else if (html !== "<p></p>" && rawContent !== editorHtmlRef.current[activeId]) {
       // EXTERNAL write only (conflict resolution, handoff, first server sync):

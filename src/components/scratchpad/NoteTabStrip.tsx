@@ -147,7 +147,7 @@ className="scratchpad-tab group cursor-pointer"
               {!tabProtected && (
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); archiveTab(tab.id); }}
+                onClick={(e) => { e.stopPropagation(); void archiveTab(tab.id); }}
                 className="opacity-0 group-hover:opacity-70 hover:!opacity-100 transition-opacity flex-shrink-0"
                 aria-label={t("scratchpad_archive")}
                 title={t("scratchpad_archive")}
@@ -158,7 +158,7 @@ className="scratchpad-tab group cursor-pointer"
               {!tabProtected && (
               <button
                 type="button"
-                onClick={(e) => { e.stopPropagation(); closeTab(tab.id); }}
+                onClick={(e) => { e.stopPropagation(); void closeTab(tab.id); }}
                 className="opacity-0 group-hover:opacity-70 hover:!opacity-100 transition-opacity flex-shrink-0"
                 aria-label={t("scratchpad_close_tab")}
                 title={t("scratchpad_close_tab")}

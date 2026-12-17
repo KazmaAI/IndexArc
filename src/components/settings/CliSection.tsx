@@ -29,7 +29,7 @@ export function CliSection({ t, encrypted }: { t: T; encrypted: boolean }) {
       .catch(() => {});
 
   useEffect(() => {
-    load();
+    void load();
   }, []);
 
   const create = async () => {
@@ -45,12 +45,12 @@ export function CliSection({ t, encrypted }: { t: T; encrypted: boolean }) {
     setCopied(false);
     setName("");
     setPassword("");
-    load();
+    void load();
   };
 
   const revoke = async (id: string) => {
     await fetch(`/api/cli/tokens/${encodeURIComponent(id)}/revoke`, { method: "POST" });
-    load();
+    void load();
   };
 
   const copy = async () => {

@@ -37,7 +37,7 @@ export function useSettingsActions({ fetchAll, setSettings, settings, settingsDi
       // The save has landed: confirm now. Model prep below can take minutes
       // (it may pull a model), and used to hold this toast back the whole time.
       showToast(t("toast_settings_saved"), "success");
-      fetchAll();
+      void fetchAll();
       // When using local/auto, ensure models exist and warm the LLM into
       // memory in the background, then refresh the AI status.
       if (settings.ai_provider === "local" || settings.ai_provider === "auto") {
@@ -61,7 +61,7 @@ export function useSettingsActions({ fetchAll, setSettings, settings, settingsDi
       const parts = [`classify: ${data.model}`];
       if (data.embed_model) parts.push(`embed: ${data.embed_model}`);
       showToast(`${t("toast_models_loaded")} · ${parts.join(" · ")}`, "success");
-      fetchAll();
+      void fetchAll();
     } catch (e: any) {
       showToast(e.message || t("toast_llm_load_failed"), "error");
     }

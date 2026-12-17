@@ -103,7 +103,7 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
       const handler = (e: MessageEvent<{ id: number; words: string[] }>) => {
         if (e.data.id !== id) return;
         spellWorkerRef.current?.removeEventListener("message", handler as any);
-        runCheck(e.data.words);
+        void runCheck(e.data.words);
       };
       spellWorkerRef.current.addEventListener("message", handler as any);
       const timer = window.setTimeout(() => {
@@ -241,7 +241,7 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
       });
     };
 
-    fetchSuggestions();
+    void fetchSuggestions();
   }, []);
 
   const handleApplySuggestion = (replacement: string) => {

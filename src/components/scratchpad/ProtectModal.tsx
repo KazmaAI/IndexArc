@@ -70,7 +70,7 @@ export function ProtectModal({ protectConfirmInput, protectError, protectInputRe
                   value={protectConfirmInput}
                   onChange={(e) => { setProtectConfirmInput(e.target.value); setProtectError(""); }}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") submitProtect();
+                    if (e.key === "Enter") void submitProtect();
                   }}
                   autoComplete="off"
                   spellCheck={false}

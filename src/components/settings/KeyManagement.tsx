@@ -96,7 +96,7 @@ export function RecoveryKeyCard({ t }: { t: T }) {
     } catch {}
   };
   useEffect(() => {
-    load();
+    void load();
   }, []);
 
   const create = async () => {

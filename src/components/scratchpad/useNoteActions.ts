@@ -215,7 +215,7 @@ export function useNoteActions({ active, activeId, contentRef, detection, protec
     const original = active?.content || "";
     const text = htmlToPlainText(original).trim();
     if (!text) return;
-    recordSnapshot(activeId, original, "Before AI Rewrite");
+    void recordSnapshot(activeId, original, "Before AI Rewrite");
     setBusy((prev) => ({ ...prev, [activeId]: { ...prev[activeId], rewrite: true } }));
     setStatus(t("scratchpad_rewriting"));
     try {
@@ -257,7 +257,7 @@ export function useNoteActions({ active, activeId, contentRef, detection, protec
     const original = active?.content || "";
     const text = htmlToPlainText(original).trim();
     if (!text) return;
-    recordSnapshot(activeId, original, "Before Proofread");
+    void recordSnapshot(activeId, original, "Before Proofread");
     setBusy((prev) => ({ ...prev, [activeId]: { ...prev[activeId], proofread: true } }));
     setStatus(t("scratchpad_proofreading" as any) || "Proofreading...");
     try {

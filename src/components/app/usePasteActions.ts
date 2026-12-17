@@ -49,7 +49,7 @@ export function usePasteActions({ candidates, fetchAll, paste, pasteId, selected
       showToast(e.message, "error");
     } finally {
       setAnalyzing(false);
-      fetchAll();
+      void fetchAll();
     }
   };
 
@@ -117,7 +117,7 @@ export function usePasteActions({ candidates, fetchAll, paste, pasteId, selected
         setCandidates([]);
         setPaste("");
         setPasteId(null);
-        fetchAll();
+        void fetchAll();
         setTab("home");
       } else {
         const err = await res.json();

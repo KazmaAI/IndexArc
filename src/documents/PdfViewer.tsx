@@ -23,7 +23,7 @@ export function PdfViewer({ base64, name }: { base64: string; name: string }) {
     setError("");
     setPages(0);
 
-    (async () => {
+    void (async () => {
       try {
         const binary = atob(base64);
         const bytes = new Uint8Array(binary.length);

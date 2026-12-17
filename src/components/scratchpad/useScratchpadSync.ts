@@ -26,7 +26,7 @@ export function useScratchpadSync({ initial, serverLoaded, setActiveId, setArchi
   // server copy is authoritative when it has content; localStorage is a cache.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         // Land any save queued by a previous mount FIRST, so the server copy
         // we load is never older than what the user actually typed.

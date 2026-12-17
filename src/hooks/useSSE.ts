@@ -35,7 +35,7 @@ export function useSSE(onMessage: (msg: SSEMessage) => void) {
 
     // The SSE endpoint is authenticated with a one-time ticket (EventSource
     // cannot send headers). Retry until the server is up / token is available.
-    (async () => {
+    void (async () => {
       const ticket = await fetchSseTicket();
       if (unmountedRef.current) return;
       if (!ticket) {

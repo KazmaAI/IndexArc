@@ -47,7 +47,7 @@ export function useClarify({ fetchAll, showToast, t }: UseClarifyArgs) {
       });
       if (res.ok) {
         setClarify(null);
-        fetchAll();
+        void fetchAll();
       } else {
         // Surface the refusal — a silent no-op left the modal open with no
         // explanation (locked vault, validation error, network…).

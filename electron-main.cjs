@@ -2077,6 +2077,10 @@ function quitWithFlush(e, timeoutMs) {
     .then(() => {
       isQuiting = true;
       app.quit();
+    })
+    .catch(() => {
+      isQuiting = true;
+      app.quit();
     });
 }
 

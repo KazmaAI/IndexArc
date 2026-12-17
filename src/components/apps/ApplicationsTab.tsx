@@ -127,7 +127,7 @@ export function ApplicationsTab({ entries, settings, onFetchAll, showConfirm, sh
   const deleteApp = () => {
     if (!current) return;
     const ids = entries.filter((e) => sameName(e.app, current.name)).map((e) => e.id);
-    showConfirm(fill(t("apps_delete_title"), { app: current.name }), fill(t("apps_delete_msg"), { n: current.count }), async () => {
+    void showConfirm(fill(t("apps_delete_title"), { app: current.name }), fill(t("apps_delete_msg"), { n: current.count }), async () => {
       try {
         await deleteEntries(ids);
         await refresh();
@@ -198,7 +198,7 @@ export function ApplicationsTab({ entries, settings, onFetchAll, showConfirm, sh
           {q && !visibleApps.length && <p className="text-xs px-2 py-2" style={{ color: "var(--text-muted)" }}>{t("apps_no_match")}</p>}
         </nav>
         {creating ? (
-          <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); createApp(); }}>
+          <form className="space-y-1.5" onSubmit={(e) => { e.preventDefault(); void createApp(); }}>
             <input ref={focusOnMount} className="app-input w-full text-xs px-2 py-1.5" placeholder={t("apps_name_placeholder")} value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={200} onKeyDown={(e) => e.key === "Escape" && setCreating(false)} />
             <div className="flex gap-1.5">
               <button type="submit" className="flex-1 px-2 py-1 rounded-md text-xs font-medium disabled:opacity-50" style={{ background: "var(--accent)", color: "white" }} disabled={!normalizeAppName(newName)}>{t("apps_create")}</button>
@@ -218,7 +218,7 @@ export function ApplicationsTab({ entries, settings, onFetchAll, showConfirm, sh
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               {renaming ? (
-                <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); doRename(); }}>
+                <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void doRename(); }}>
                   <input ref={focusOnMount} className="app-input text-sm px-2 py-1" value={renameValue} onChange={(e) => setRenameValue(e.target.value)} maxLength={200} aria-label={t("apps_rename_title")} onKeyDown={(e) => e.key === "Escape" && setRenaming(false)} />
                   <button type="submit" className={iconBtn} style={{ color: "var(--emerald)" }} aria-label={t("apps_save")}><Check className="w-4 h-4" /></button>
                   <button type="button" className={iconBtn} style={{ color: "var(--text-muted)" }} onClick={() => setRenaming(false)} aria-label={t("apps_cancel")}><X className="w-4 h-4" /></button>
@@ -416,7 +416,7 @@ function KeyRow({ entry, t, onChanged, onError, showConfirm }: { entry: VaultEnt
 
   if (editing) {
     return (
-      <form className="grid gap-3 px-3 py-2 items-center" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1.5fr) auto", borderTop: "1px solid var(--border)" }} onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <form className="grid gap-3 px-3 py-2 items-center" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1.5fr) auto", borderTop: "1px solid var(--border)" }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <input ref={focusOnMount} className="app-input text-xs font-mono px-2 py-1" dir="ltr" value={name} onChange={(e) => setName(e.target.value)} aria-label={t("apps_col_key")} />
         <input className="app-input text-xs font-mono px-2 py-1" dir="ltr" value={value} onChange={(e) => setValue(e.target.value)} aria-label={t("apps_col_value")} />
         <span className="flex">
@@ -495,7 +495,7 @@ function AddKeyRow({ app, env, t, onSaved, onError }: { app: string; env: string
     );
   }
   return (
-    <form className="grid gap-3 px-3 py-2 items-center" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1.5fr) auto", borderTop: "1px solid var(--border)" }} onSubmit={(e) => { e.preventDefault(); save(); }}>
+    <form className="grid gap-3 px-3 py-2 items-center" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,1.5fr) auto", borderTop: "1px solid var(--border)" }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <input ref={focusOnMount} className="app-input text-xs font-mono px-2 py-1" dir="ltr" placeholder="STRIPE_SECRET_KEY" value={name} onChange={(e) => setName(e.target.value)} aria-label={t("apps_col_key")} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} />
       <input className="app-input text-xs font-mono px-2 py-1" dir="ltr" placeholder={t("apps_value_placeholder")} value={value} onChange={(e) => setValue(e.target.value)} aria-label={t("apps_col_value")} onKeyDown={(e) => e.key === "Escape" && setOpen(false)} />
       <span className="flex">
