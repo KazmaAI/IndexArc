@@ -144,7 +144,7 @@ export function VirtualTbody<T>({
   return (
     <tbody ref={hostRef} data-virtual-list>
       {top > 0 && (
-        <tr aria-hidden="true">
+        <tr role="presentation">
           <td colSpan={colSpan} style={{ height: top, padding: 0, border: 0 }} />
         </tr>
       )}
@@ -152,7 +152,7 @@ export function VirtualTbody<T>({
         <React.Fragment key={r.key}>{renderRow(items[r.index], v.measureElement, r.index)}</React.Fragment>
       ))}
       {bottom > 0 && (
-        <tr aria-hidden="true">
+        <tr role="presentation">
           <td colSpan={colSpan} style={{ height: bottom, padding: 0, border: 0 }} />
         </tr>
       )}

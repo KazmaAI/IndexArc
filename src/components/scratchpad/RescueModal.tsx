@@ -25,6 +25,7 @@ export function RescueModal({ rescueList, rescueLoading, rescueOpen, rescueQuery
       {rescueOpen &&
         createPortal(
           <div
+            role="presentation"
             className="fixed inset-0 z-50 flex items-center justify-center p-4"
             style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(6px)" }}
             onClick={() => setRescueOpen(false)}

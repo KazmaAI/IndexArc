@@ -570,14 +570,15 @@ const LibraryTableRow: React.FC<{
             {noteBody.slice(0, 100)}
           </div>
         ) : isSecret && !revealed ? (
-          <div
-            className="text-xs font-mono tracking-widest cursor-pointer select-none"
+          <button
+            type="button"
+            className="text-left text-xs font-mono tracking-widest cursor-pointer select-none"
             onClick={(e) => { e.stopPropagation(); setRevealed(true); }}
             style={{ color: "var(--text-muted)" }}
             title="Click to reveal"
           >
             ••••••••••••••••••••••••
-          </div>
+          </button>
         ) : (
           <div
             className="text-xs font-mono whitespace-pre-wrap break-all select-text"
@@ -588,7 +589,7 @@ const LibraryTableRow: React.FC<{
         )}
       </td>
       <td className="w-24 text-right">
-        <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+        <div role="presentation" className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
           {isSecret && (
             <button
               type="button"

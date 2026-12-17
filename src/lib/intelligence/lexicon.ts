@@ -35,6 +35,6 @@ export class VaultLexicon {
   complete(prefix: string): string[] {
     const needle = prefix.trim().toLocaleLowerCase();
     if (!needle) return [];
-    return [...this.words].filter((word) => word.startsWith(needle)).sort().slice(0, 8);
+    return [...this.words].filter((word) => word.startsWith(needle)).sort((a, b) => a.localeCompare(b)).slice(0, 8);
   }
 }

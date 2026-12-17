@@ -11,6 +11,7 @@ import { SourceEditor, type CaretInfo, type SourceEditorHandle } from "./SourceE
 import { PdfViewer } from "./PdfViewer";
 import { findTextMatches, type FindOptions } from "./findText";
 import { VaultDocumentSurface } from "../components/surface/VaultDocumentSurface";
+import { focusOnMount } from "../lib/focusOnMount";
 
 interface OpenDoc {
   path: string;
@@ -86,7 +87,7 @@ export default function DocumentApp() {
   const [findRegex, setFindRegex] = useState(false);
   const [findAt, setFindAt] = useState(0);
   const [findTotal, setFindTotal] = useState(0);
-  const [closeAsk, setCloseAsk] = useState<{ paths: string[]; names: string[]; then: "tab" | "window" } | null>(null);
+  const [closeAsk, setCloseAsk] = useState<{ paths: string[]; names: string[]; action: "tab" | "window" } | null>(null);
   const [filesOpen, setFilesOpen] = useState(false);
   const [recent, setRecent] = useState<RecentFile[]>([]);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -251,14 +252,14 @@ export default function DocumentApp() {
     window.electronAPI?.onDocsFlushRequest?.(flush);
   }, []);
 
-  const askClose = (paths: string[], then: "tab" | "window") => {
+  const askClose = (paths: string[], action: "tab" | "window") => {
     const dirty = docsRef.current.filter((d) => paths.includes(d.path) && d.text !== d.savedText);
     if (!dirty.length) {
-      if (then === "window") window.electronAPI?.docsCloseResult?.(true);
+      if (action === "window") window.electronAPI?.docsCloseResult?.(true);
       else dropDocs(paths);
       return;
     }
-    setCloseAsk({ paths, names: dirty.map((d) => d.name), then });
+    setCloseAsk({ paths, names: dirty.map((d) => d.name), action });
   };
   const askCloseRef = useRef(askClose);
   askCloseRef.current = askClose;
@@ -511,7 +512,7 @@ export default function DocumentApp() {
     const ask = closeAsk;
     if (!ask) return;
     if (choice === "cancel") {
-      if (ask.then === "window") window.electronAPI?.docsCloseResult?.(false);
+      if (ask.action === "window") window.electronAPI?.docsCloseResult?.(false);
       setCloseAsk(null);
       return;
     }
@@ -528,7 +529,7 @@ export default function DocumentApp() {
       }
     }
     setCloseAsk(null);
-    if (ask.then === "window") window.electronAPI?.docsCloseResult?.(true);
+    if (ask.action === "window") window.electronAPI?.docsCloseResult?.(true);
     else dropDocs(ask.paths);
   };
 
@@ -654,7 +655,6 @@ export default function DocumentApp() {
             }}
             placeholder={t("docs_find_placeholder")}
             className="app-input flex-1 px-3 py-1"
-            autoFocus
           />
           <span style={{ color: "var(--text-muted)" }}>{findQuery.trim() ? `${findTotal ? findAt + 1 : 0} of ${findTotal}` : ""}</span>
           <button type="button" title={t("docs_match_case")} aria-label={t("docs_match_case")} className="px-2 py-1 rounded-lg font-mono" style={{ border: "1px solid var(--border)", background: findCase ? "var(--accent)" : "transparent", color: findCase ? "#fff" : "var(--text-muted)" }} onClick={() => { setFindCase((v) => !v); setFindAt(0); setTimeout(() => jumpTo(findQuery, 0), 0); }}>Aa</button>
@@ -772,7 +772,7 @@ export default function DocumentApp() {
       )}
       {askPassword && current && (
         <form className="px-4 pb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); void saveNote(current, password); }}>
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("docs_password_placeholder")} className="app-input px-3 py-1 text-sm" autoFocus />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("docs_password_placeholder")} className="app-input px-3 py-1 text-sm" ref={focusOnMount} />
           <button type="submit" className="px-3 py-1 rounded-full text-xs" style={{ border: "1px solid var(--border)" }}>{t("docs_unlock_add")}</button>
         </form>
       )}

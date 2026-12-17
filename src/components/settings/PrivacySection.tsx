@@ -44,17 +44,15 @@ export function PrivacySection({ onPatchSettings, settings, t }: PrivacySectionP
       </div>
       {/* Opt-in crash log (R5) */}
       <div className="space-y-2 rounded-xl p-4" style={{ background: "var(--bg-surface)", border: "1px solid var(--border)" }}>
-        <label className="flex items-start gap-2 cursor-pointer">
+        <label className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 cursor-pointer">
           <input
             type="checkbox"
             checked={!!settings.crash_reports_enabled}
             onChange={(e) => onPatchSettings({ crash_reports_enabled: e.target.checked })}
-            className="accent-blue-500 mt-0.5"
+            className="accent-blue-500 mt-0.5 row-span-2 self-start"
           />
-          <span className="text-xs space-y-1">
-            <span className="block" style={{ color: "var(--text)" }}>{t("crash_reports_label")}</span>
-            <span className="block text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("crash_reports_desc")}</span>
-          </span>
+          <span className="text-xs" style={{ color: "var(--text)" }}>{t("crash_reports_label")}</span>
+          <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("crash_reports_desc")}</span>
         </label>
       </div>
       {/* Auto-Lock */}
@@ -108,7 +106,7 @@ export function PrivacySection({ onPatchSettings, settings, t }: PrivacySectionP
         <h3 className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1.5" style={{ color: "var(--amber)" }}>
           <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.75} /> {t("egress_title")}
         </h3>
-        <label className="flex items-center gap-3 cursor-pointer select-none">
+        <label className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 cursor-pointer select-none">
           <input
             type="checkbox"
             className="sr-only peer"
@@ -116,16 +114,14 @@ export function PrivacySection({ onPatchSettings, settings, t }: PrivacySectionP
             onChange={(e) => onPatchSettings({ ai_cloud_consent: e.target.checked })}
           />
           <div
-            className="w-9 h-5 rounded-full transition-colors peer-focus:outline-none"
+            className="w-9 h-5 rounded-full transition-colors peer-focus:outline-none row-span-2 self-start"
             style={{ background: settings.ai_cloud_consent ? "var(--amber)" : "var(--bg-input)", border: "1px solid var(--border)" }}
           >
           </div>
-          <div className="flex flex-col">
-            <span className="text-xs font-medium" style={{ color: "var(--text)" }}>{t("egress_cloud_label")}</span>
-            <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("egress_cloud_desc")}</span>
-          </div>
+          <span className="text-xs font-medium" style={{ color: "var(--text)" }}>{t("egress_cloud_label")}</span>
+          <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("egress_cloud_desc")}</span>
         </label>
-        <label className="flex items-center gap-3 cursor-pointer select-none">
+        <label className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 cursor-pointer select-none">
           <input
             type="checkbox"
             className="sr-only peer"
@@ -133,14 +129,12 @@ export function PrivacySection({ onPatchSettings, settings, t }: PrivacySectionP
             onChange={(e) => onPatchSettings({ languagetool_enabled: e.target.checked })}
           />
           <div
-            className="w-9 h-5 rounded-full transition-colors peer-focus:outline-none"
+            className="w-9 h-5 rounded-full transition-colors peer-focus:outline-none row-span-2 self-start"
             style={{ background: settings.languagetool_enabled ? "var(--amber)" : "var(--bg-input)", border: "1px solid var(--border)" }}
           >
           </div>
-          <div className="flex flex-col">
-            <span className="text-xs font-medium" style={{ color: "var(--text)" }}>{t("egress_lt_label")}</span>
-            <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("egress_lt_desc")}</span>
-          </div>
+          <span className="text-xs font-medium" style={{ color: "var(--text)" }}>{t("egress_lt_label")}</span>
+          <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("egress_lt_desc")}</span>
         </label>
       </div>
     </>

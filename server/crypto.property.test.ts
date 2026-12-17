@@ -32,7 +32,7 @@ describe("AES-256-GCM envelope properties", () => {
     fc.assert(
       fc.property(anyText, (text) => {
         const e = encryptString(text, k);
-        return decryptString(e.ciphertext, k, e.iv, e.authTag) === text;
+        expect(decryptString(e.ciphertext, k, e.iv, e.authTag)).toBe(text);
       }),
       RUNS
     );
@@ -135,7 +135,7 @@ describe("KDF parameter bounds", () => {
             iterations >= b.minIterations && iterations <= b.maxIterations &&
             parallelism >= b.minParallelism && parallelism <= b.maxParallelism;
           const kdf = { ...currentKdf(), memorySize, iterations, parallelism } as never;
-          return kdfWithinBounds(kdf) === inside;
+          expect(kdfWithinBounds(kdf)).toBe(inside);
         }
       ),
       { numRuns: 500 }

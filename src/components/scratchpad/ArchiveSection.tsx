@@ -54,14 +54,15 @@ export function ArchiveSection({ archivedCount, archivedTabs, deleteArchivedTab,
                   className="flex items-center gap-2 py-1.5 px-2.5 rounded-lg group transition-colors"
                   style={{ background: "var(--bg-input)", border: "1px solid var(--border)" }}
                 >
-                  <span
-                    className="flex-1 truncate text-xs cursor-pointer hover:underline"
+                  <button
+                    type="button"
+                    className="flex-1 truncate text-left text-xs cursor-pointer hover:underline"
                     style={{ color: "var(--text-muted)" }}
                     onClick={() => setPreviewArchivedTab(tab)}
                     title={t("archive_click_preview")}
                   >
                     {tab.title || t("untitled")}
-                  </span>
+                  </button>
                   {tab.archivedAt && (
                     <span className="text-[10px] text-zinc-500 hidden sm:inline">
                       {new Date(tab.archivedAt).toLocaleDateString()}

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import fs from "fs";
 import path from "path";
 import os from "os";
+import crypto from "crypto";
 
 // Performance budgets (roadmap bar #5): a 10k-entry encrypted vault, timed in
 // CI by `npm run bench` (vitest.bench.config.ts). Not part of `npm test`.
@@ -53,7 +54,7 @@ function p95(xs: number[]): number {
 describe(`storage and Ask at ${N} entries`, () => {
   let tmpDir: string;
   const prevEmergency = process.env.INDEXARC_EMERGENCY_DIR;
-  const PASSWORD = "bench-orchid-lantern-42";
+  const PASSWORD = crypto.randomBytes(16).toString("hex");
   const results: Record<string, number> = {};
 
   const entry = (value: string, name: string) => ({

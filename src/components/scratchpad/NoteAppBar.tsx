@@ -6,6 +6,7 @@ import { normalizeAppName, sameName, summarizeApps } from "../../../shared/apps"
 import type { ScratchTab } from "../../types";
 import type { TranslationDict } from "../../utils/i18n";
 import { CursorMenu } from "./CursorMenu";
+import { focusOnMount } from "../../lib/focusOnMount";
 
 type T = (key: keyof TranslationDict) => string;
 /** Filter value: every note, notes of no application, or one application's name. */
@@ -137,7 +138,7 @@ export function NoteAppPicker({ app, apps, onChange, disabled, t }: { app?: stri
             </button>
           ) : (
             <form className="px-1 py-1" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); const n = normalizeAppName(draft); if (n) pick(n); }}>
-              <input autoFocus className="app-input w-full text-xs px-2 py-1" placeholder={t("apps_name_placeholder")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} />
+              <input ref={focusOnMount} className="app-input w-full text-xs px-2 py-1" placeholder={t("apps_name_placeholder")} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} />
             </form>
           )}
           <div className="my-1 h-px" style={{ background: "var(--border)" }} />

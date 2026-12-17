@@ -38,6 +38,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
         {/* Formatting toolbar — unified pill */}
         <div
           ref={toolbarRef}
+          role="toolbar"
           onMouseDown={(e) => e.preventDefault()}
           className="scratchpad-toolbar"
         >
@@ -201,6 +202,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
             </div>
             {showTextColorPicker && (
               <div
+                role="presentation"
                 className="absolute top-full left-0 mt-1 flex gap-1 p-1.5 rounded-lg z-50"
                 style={{ background: "var(--bg-surface-solid)", border: "1px solid var(--border)" }}
                 onMouseDown={(e) => e.preventDefault()}
@@ -253,6 +255,7 @@ export function FormattingToolbar({ bidiMode, canScrollDown, canScrollUp, detect
             </div>
             {showHighlightPicker && (
               <div
+                role="presentation"
                 className="absolute top-full left-0 mt-1 flex gap-1 p-1.5 rounded-lg z-50"
                 style={{ background: "var(--bg-surface-solid)", border: "1px solid var(--border)" }}
                 onMouseDown={(e) => e.preventDefault()}

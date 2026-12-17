@@ -4,6 +4,7 @@ import { Settings } from "../types";
 import { getTranslation } from "../utils/i18n";
 import { PasswordField } from "./common/PasswordField";
 import { PasswordStrength, usePasswordCheck } from "./common/PasswordStrength";
+import { focusOnMount } from "../lib/focusOnMount";
 
 interface LockScreenProps {
   settings: Settings | null;
@@ -133,7 +134,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({ settings, onUnlockSucces
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 rows={3}
-                autoFocus
+                ref={focusOnMount}
                 spellCheck={false}
                 disabled={loading}
                 className="mt-2 w-full rounded-xl px-4 py-3 text-sm focus:outline-none normal-case tracking-normal font-normal"

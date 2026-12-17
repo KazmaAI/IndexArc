@@ -52,7 +52,7 @@ export const STORAGE_V2 = "sqlite";
 function kdfKey(k: KdfParams): string {
   k = kdfFromEnvelope({ kdf: k });
   const o = k as unknown as Record<string, unknown>;
-  return JSON.stringify(Object.keys(o).sort().map((x) => [x, o[x]]));
+  return JSON.stringify(Object.keys(o).sort((a, b) => a.localeCompare(b)).map((x) => [x, o[x]]));
 }
 
 /** Embeddings are stored as packed float64 (exact, ~2x smaller than JSON). */

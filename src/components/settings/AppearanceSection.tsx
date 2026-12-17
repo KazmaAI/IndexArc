@@ -50,7 +50,7 @@ export function AppearanceSection({ onPatchSettings, settings, t }: AppearanceSe
           max="24"
           step="1"
           value={settings.font_size_en || 14}
-          onChange={(e) => onPatchSettings({ font_size_en: parseInt(e.target.value) })}
+          onChange={(e) => onPatchSettings({ font_size_en: Number.parseInt(e.target.value) })}
           className="w-full h-2 rounded-lg appearance-none cursor-pointer"
           style={{
             background: "var(--bg-input)",
@@ -78,7 +78,7 @@ export function AppearanceSection({ onPatchSettings, settings, t }: AppearanceSe
           max="24"
           step="1"
           value={settings.font_size_ar || 16}
-          onChange={(e) => onPatchSettings({ font_size_ar: parseInt(e.target.value) })}
+          onChange={(e) => onPatchSettings({ font_size_ar: Number.parseInt(e.target.value) })}
           className="w-full h-2 rounded-lg appearance-none cursor-pointer"
           style={{
             background: "var(--bg-input)",
@@ -98,8 +98,8 @@ export function AppearanceSection({ onPatchSettings, settings, t }: AppearanceSe
           {t("spellcheck_title")}
         </h2>
         
-        <label className="flex items-start gap-3 cursor-pointer group">
-          <div className="relative flex items-center mt-0.5">
+        <label className="grid grid-cols-[auto_1fr] gap-x-3 cursor-pointer group">
+          <div className="relative flex items-center mt-0.5 row-span-2">
             <input
               type="checkbox"
               className="sr-only peer"
@@ -111,14 +111,12 @@ export function AppearanceSection({ onPatchSettings, settings, t }: AppearanceSe
             </div>
             <div className="absolute left-[2px] top-[2px] w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-full shadow-sm"></div>
           </div>
-          <div className="flex flex-col">
-            <span className="text-xs font-medium" style={{ color: "var(--text)" }}>{t("spellcheck_live_label")}</span>
-            <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("spellcheck_live_desc")}</span>
-          </div>
+          <span className="text-xs font-medium" style={{ color: "var(--text)" }}>{t("spellcheck_live_label")}</span>
+          <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("spellcheck_live_desc")}</span>
         </label>
 
-        <label className="flex items-start gap-3 cursor-pointer group">
-          <div className="relative flex items-center mt-0.5">
+        <label className="grid grid-cols-[auto_1fr] gap-x-3 cursor-pointer group">
+          <div className="relative flex items-center mt-0.5 row-span-2">
             <input
               type="checkbox"
               className="sr-only peer"
@@ -130,10 +128,8 @@ export function AppearanceSection({ onPatchSettings, settings, t }: AppearanceSe
             </div>
             <div className="absolute left-[2px] top-[2px] w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-full shadow-sm"></div>
           </div>
-          <div className="flex flex-col">
-            <span className="text-xs font-medium" style={{ color: "var(--text)" }}>{t("spellcheck_ai_label")}</span>
-            <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("spellcheck_ai_desc")}</span>
-          </div>
+          <span className="text-xs font-medium" style={{ color: "var(--text)" }}>{t("spellcheck_ai_label")}</span>
+          <span className="text-[11px] leading-relaxed" style={{ color: "var(--text-muted)" }}>{t("spellcheck_ai_desc")}</span>
         </label>
       </div>
     </>

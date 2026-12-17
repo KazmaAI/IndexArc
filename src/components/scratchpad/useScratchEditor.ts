@@ -53,7 +53,6 @@ function vaultReferenceDecorations(doc: ProseMirrorNode, onCopyVaultReference: (
       decorations.push(Decoration.inline(start, end, { class: "vault-ref-source", dir: "ltr" }));
       decorations.push(Decoration.widget(start, pill, { side: 1, key: `vault-ref:${keyName}` }));
     }
-    return true;
   });
   return DecorationSet.create(doc, decorations);
 }

@@ -71,9 +71,23 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     } catch { setVerification({ state: "network" }); }
   };
 
+  const cardInteraction = isNote
+    ? {
+        role: "button" as const,
+        tabIndex: 0,
+        onClick: () => onOpenDetail?.(entry),
+        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpenDetail?.(entry);
+          }
+        },
+      }
+    : {};
+
   return (
     <div
-      onClick={() => isNote && onOpenDetail?.(entry)}
+      {...cardInteraction}
       className={`rounded-xl p-3.5 flex flex-col justify-between gap-3 group transition-all cursor-pointer hover:border-[var(--accent-bright)] hover:shadow-lg ${
         viewMode === "grid" ? "h-full min-h-[160px]" : ""
       }`}
@@ -142,6 +156,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
 
         {/* Action Buttons */}
         <div
+          role="presentation"
           className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
           onClick={(e) => e.stopPropagation()}
         >
@@ -235,14 +250,15 @@ export const EntryCard: React.FC<EntryCardProps> = ({
             {noteBody.length > 220 ? noteBody.slice(0, 220) + "..." : noteBody}
           </div>
         ) : isSecret && !revealed ? (
-          <div
-            className="text-[11px] font-mono tracking-widest cursor-pointer select-none py-0.5"
+          <button
+            type="button"
+            className="text-left text-[11px] font-mono tracking-widest cursor-pointer select-none py-0.5"
             onClick={(e) => { e.stopPropagation(); setRevealed(true); }}
             style={{ color: "var(--text-muted)" }}
             title={t("entry_click_to_reveal")}
           >
             ••••••••••••••••••••••••
-          </div>
+          </button>
         ) : (
           <div
             className={`text-[11px] whitespace-pre-wrap break-all select-text ${isArVal ? "font-arabic ar-text" : ""}`}

@@ -18,7 +18,7 @@
 
 const fs = require("fs");
 
-const CLEAN_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\u064B-\u0652\u0670]/g;
+const CLEAN_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u064B-\u0652\u0670]|\u0640/g;
 
 const AR_PREFIXES_LONG = [
   "وبال", "فبال", "وكال", "فكال", "ولل", "فلل",

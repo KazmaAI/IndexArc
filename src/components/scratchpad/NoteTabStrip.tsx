@@ -110,7 +110,6 @@ className="scratchpad-tab group cursor-pointer"
             >
               {renaming ? (
                 <input
-                  autoFocus
                   ref={renameInputRef}
                   value={renameValue}
                   onChange={(e) => setRenameValue(e.target.value)}

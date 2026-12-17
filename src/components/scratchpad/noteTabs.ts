@@ -59,9 +59,12 @@ export function smartFormatParagraphs(content: string): string {
     .join("");
 }
 
+let fallbackCounter = 0;
+
 export function uid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  return `t_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  fallbackCounter += 1;
+  return `t_${Date.now()}_${fallbackCounter.toString(36)}`;
 }
 
 // Legacy plaintext copy of notes from before the server became the only

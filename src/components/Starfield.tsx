@@ -65,7 +65,7 @@ export default function Starfield() {
         vx: (Math.random() - 0.5) * 0.3,
         vy: (Math.random() - 0.5) * 0.2 + 0.15,
         size: Math.random() * 1.5 + 0.5,
-        color: palette[(Math.random() * palette.length) | 0],
+        color: palette[Math.trunc(Math.random() * palette.length)],
       });
     }
 

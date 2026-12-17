@@ -25,6 +25,7 @@ export function RevisionHistoryModal({ active, handleRestoreRevision, revisionsL
       {/* Revision History Modal */}
       {showRevisions && (
         <div
+          role="presentation"
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(6px)" }}
           onClick={() => setShowRevisions(false)}

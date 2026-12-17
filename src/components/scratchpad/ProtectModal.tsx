@@ -66,7 +66,6 @@ export function ProtectModal({ protectConfirmInput, protectError, protectInputRe
               <div className="flex items-center gap-2">
                 <input
                   ref={protectInputRef}
-                  autoFocus
                   type={protectShowInput ? "text" : "password"}
                   value={protectConfirmInput}
                   onChange={(e) => { setProtectConfirmInput(e.target.value); setProtectError(""); }}

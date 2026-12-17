@@ -16,7 +16,7 @@ function linkLocalOrMetadataHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (h === "metadata.google.internal" || h === "metadata" || h === "instance-data") return true;
   if (/^169\.254\./.test(h) || h.includes(":169.254.")) return true;
-  const firstHextet = parseInt(h.split(":")[0] || "", 16);
+  const firstHextet = Number.parseInt(h.split(":")[0] || "", 16);
   if (Number.isFinite(firstHextet) && firstHextet >= 0xfe80 && firstHextet <= 0xfebf) return true;
   return false;
 }

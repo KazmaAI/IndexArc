@@ -33,7 +33,7 @@ const fragment = fc.oneof(
     '"',
     "'",
     "\u0000",
-    "‮"
+    "\u202e"
   ),
   fc.stringMatching(/^[A-Za-z0-9_\-]{16,64}$/)
 );

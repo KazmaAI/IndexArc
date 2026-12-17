@@ -249,6 +249,7 @@ export function EditorPanel() {
             {tiptap ? (
               <div
                 ref={editorWrapRef}
+                role="presentation"
                 onContextMenu={onContextMenu}
                 onKeyDown={onKeyDown}
                 onPaste={() => {

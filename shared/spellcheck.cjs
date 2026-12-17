@@ -32,8 +32,8 @@ function isLanguageToolAvailable() {
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
 const LATIN_WORD_RE = /^[A-Za-z]+(?:['\u2019-][A-Za-z]+)*$/;
 // Invisible BIDI controls, Tatweel, Arabic diacritics (tashkeel)
-const CLEAN_TOKEN_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\u064B-\u0652\u0670]/g;
-const DIACRITICS_RE = /[\u064B-\u0652\u0640\u0670]/g;
+const CLEAN_TOKEN_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u064B-\u0652\u0670]|\u0640/g;
+const DIACRITICS_RE = /[\u064B-\u0652\u0670]|\u0640/g;
 
 // Multi-character proclitics only (used freely in the morphology BFS).
 // Single-letter و/ف/ب/ل/ك/س are handled separately — one optional strip —

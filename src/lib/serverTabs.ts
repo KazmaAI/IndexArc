@@ -1,8 +1,11 @@
 import type { ScratchTab } from "../types";
 
+let fallbackCounter = 0;
+
 function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
-  return `t_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  fallbackCounter += 1;
+  return `t_${Date.now()}_${fallbackCounter.toString(36)}`;
 }
 
 /**

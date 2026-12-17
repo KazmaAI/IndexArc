@@ -298,7 +298,7 @@
 .spell-rect-underline {
   pointer-events: none;
   box-sizing: border-box;
-  border-bottom: 2px wavy #f87171;
+  border-bottom: 2px solid #f87171;
   /* Fallback when wavy borders aren't drawn on empty boxes */
   background: linear-gradient(
     90deg,
