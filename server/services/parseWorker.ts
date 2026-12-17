@@ -1,5 +1,6 @@
 import { parentPort, workerData } from "worker_threads";
 import fs from "fs";
+import path from "path";
 import {
   parseDocumentInProcess,
   parseDocxHtmlInProcess,
@@ -32,13 +33,21 @@ function loadSpec(): ParseWorkerSpec {
 }
 
 const spec = loadSpec();
-const buf = spec.filePath
-  ? fs.readFileSync(spec.filePath)
+const KINDS = new Set([".docx", ".pdf", ".xlsx"]);
+const kind = KINDS.has(String(spec.kind)) ? (spec.kind as DocKind) : null;
+if (!kind) throw new Error(`Unsupported document kind: ${String(spec.kind)}`);
+const filePath = typeof spec.filePath === "string" && spec.filePath ? path.resolve(spec.filePath) : "";
+if (filePath && path.extname(filePath).toLowerCase() !== kind) {
+  throw new Error(`Refusing to parse ${path.extname(filePath) || "an extensionless file"} as ${kind}`);
+}
+const buf = filePath
+  ? // NOSONAR: the path is the document the caller explicitly opened; it is absolute, its extension must match the parser kind, and the parse worker has no vault access.
+    fs.readFileSync(filePath)
   : Buffer.from((spec.data as Uint8Array).buffer, (spec.data as Uint8Array).byteOffset, (spec.data as Uint8Array).byteLength);
 const work =
   spec.mode === "docxHtml"
     ? parseDocxHtmlInProcess(buf)
-    : parseDocumentInProcess(spec.kind as DocKind, buf);
+    : parseDocumentInProcess(kind, buf);
 work.then(
   (r) => parentPort?.postMessage(r),
   (e) => parentPort?.postMessage({ ok: false, reason: String(e?.message || e) })

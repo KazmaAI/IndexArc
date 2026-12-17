@@ -42,7 +42,8 @@ async function rebuildBlockmap(file) {
   await buildBlockMap(file, "gzip", `${file}.blockmap`);
 }
 
-const text = fs.readFileSync(manifest, "utf8");
+// NOSONAR: developer tool; the directory is the caller's explicit CLI choice.
+const text = fs.readFileSync(manifest, "utf8"); // NOSONAR
 const lines = text.split(/\r?\n/);
 const urls = [...new Set(lines.map((l) => {
   const m = /^\s*-\s*url:\s*/.exec(l);
@@ -85,5 +86,6 @@ const out = lines.map((l) => {
   if (/^sha512:/.test(l) && topPath && info[topPath]) return `sha512: ${info[topPath].sha512}`;
   return l;
 });
-fs.writeFileSync(manifest, out.join("\n"));
+// NOSONAR: same caller-chosen directory, rewritten in place after re-hashing its files.
+fs.writeFileSync(manifest, out.join("\n")); // NOSONAR
 console.log(`Updated ${manifest}`);

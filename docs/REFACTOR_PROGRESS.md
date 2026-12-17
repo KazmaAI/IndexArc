@@ -191,6 +191,7 @@ Inventory: SonarCloud API, 192 issues across 82 files. One commit per green slic
 - [x] **D1. Absolute OS commands + open-external.** `reg.exe`/`where.exe`/`powershell.exe`/`taskkill.exe` resolve from System32, `cargo` prefers the rustup binary, CLI chmod is `0o750`, and `open-external` normalizes through `new URL` (`b1eb6a5`).
 - [x] **D2. Install scripts, CSP review, CI publish guard.** `npm ci --ignore-scripts` in CI and Docker; `--publish never` on the CI installer build; CSP `style-src 'unsafe-inline'` accepted with `NOSONAR` and rationale.
 - [x] **D3. CLI hardening.** Server URLs reduced to a validated http(s) origin; success logs no longer echo runtime paths; capture ids validated before logging; secret env names/values validated with loader-critical names refused; Windows commands resolved without a shell.
+- [x] **D4. Path-injection review.** Parse worker refuses a file whose extension does not match the parser kind; remaining document-window and developer-script flows (explicit user-chosen paths, already containment-checked) are accepted with targeted `NOSONAR` comments.
 
 ## Decisions
 

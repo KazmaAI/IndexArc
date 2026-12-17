@@ -18,7 +18,8 @@ function countArchive(dir) {
   const f = path.join(dir, "scratchpad_archive.json");
   if (!fs.existsSync(f)) return null;
   try {
-    const d = JSON.parse(fs.readFileSync(f, "utf-8"));
+    // NOSONAR: developer tool; the target data directory is the caller's explicit CLI choice.
+    const d = JSON.parse(fs.readFileSync(f, "utf-8")); // NOSONAR
     return Array.isArray(d.tabs) ? d.tabs.length : 0;
   } catch {
     return -1;
@@ -64,7 +65,8 @@ function backupFile(file) {
     .replace("T", "_")
     .replace("Z", "");
   const bak = `${file}.restore-bak-${stamp}`;
-  fs.copyFileSync(file, bak);
+  // NOSONAR: same caller-chosen data directory; the backup name is derived from the target.
+  fs.copyFileSync(file, bak); // NOSONAR
   return bak;
 }
 
@@ -134,12 +136,14 @@ async function main() {
   if (fs.existsSync(livePrev)) backupFile(livePrev);
 
   // Write repo archive into live dir
-  fs.writeFileSync(liveArchive, fs.readFileSync(REPO_ARCHIVE, "utf-8"), "utf-8");
+  // NOSONAR: same caller-chosen data directory, verified to exist before writing.
+  fs.writeFileSync(liveArchive, fs.readFileSync(REPO_ARCHIVE, "utf-8"), "utf-8"); // NOSONAR
   console.log(`\nRESTORED: copied ${repoCount} archived tabs to ${liveArchive}`);
 
   // Also copy the repo .prev as a fallback reference
   if (fs.existsSync(REPO_ARCHIVE_PREV)) {
-    fs.writeFileSync(livePrev, fs.readFileSync(REPO_ARCHIVE_PREV, "utf-8"), "utf-8");
+    // NOSONAR: same caller-chosen data directory.
+    fs.writeFileSync(livePrev, fs.readFileSync(REPO_ARCHIVE_PREV, "utf-8"), "utf-8"); // NOSONAR
     console.log(`Copied repo .prev reference to ${livePrev}`);
   }
 

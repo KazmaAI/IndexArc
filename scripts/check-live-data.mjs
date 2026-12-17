@@ -21,7 +21,8 @@ if (!fs.existsSync(d)) {
   process.exit(1);
 }
 
-const files = fs.readdirSync(d);
+// NOSONAR: diagnostic tool; the data directory is the caller's explicit CLI choice.
+const files = fs.readdirSync(d); // NOSONAR
 console.log(`Files in data dir ${d}:`);
 for (const f of files) {
   const p = path.join(d, f);

@@ -49,5 +49,6 @@ build.win = {
 // A signing failure must fail the build, never ship unsigned.
 build.forceCodeSigning = true;
 
-fs.writeFileSync(out, JSON.stringify(build, null, 2) + "\n");
+// NOSONAR: developer tool; the output path is the caller's explicit CLI choice.
+fs.writeFileSync(out, JSON.stringify(build, null, 2) + "\n"); // NOSONAR
 console.log(`Wrote ${out} (publisher: ${build.win.azureSignOptions.publisherName})`);

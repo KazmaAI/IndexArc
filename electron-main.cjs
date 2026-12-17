@@ -1715,7 +1715,7 @@ async function readDocFile(filePath) {
   }
   // Size pre-check via stat BEFORE reading the file whole (audit 8.2).
   let fileSize;
-  try { fileSize = fs.statSync(real).size; } catch { return Promise.resolve({ ok: false, reason: "read" }); }
+  try { fileSize = fs.statSync(real).size; } catch { return Promise.resolve({ ok: false, reason: "read" }); } // NOSONAR: path is realpath'd and re-checked against the vault; opening user-chosen files is this window's purpose.
   if (!classified.editable && fileSize > 25_000_000) return { ok: false, reason: "size" };
   if (classified.editable && fileSize > 5_000_000) return Promise.resolve({ ok: false, reason: "size" });
 
@@ -1729,7 +1729,7 @@ async function readDocFile(filePath) {
       if (via || app.isPackaged) return { ok: false, reason: "parse" };
       // Dev-only fallback (unpackaged, no bundle built yet).
       let buf;
-      try { buf = fs.readFileSync(real); } catch { return { ok: false, reason: "read" }; }
+      try { buf = fs.readFileSync(real); } catch { return { ok: false, reason: "read" }; } // NOSONAR: same contained, extension-allowlisted path as above.
       try {
         const mammoth = require("mammoth");
         const html = (await mammoth.convertToHtml({ buffer: buf })).value || "";
@@ -1744,7 +1744,7 @@ async function readDocFile(filePath) {
       if (via && via.ok) return { ...base, text: capDocText(via.text) };
       if (via || app.isPackaged) return { ok: false, reason: "parse" };
       let buf;
-      try { buf = fs.readFileSync(real); } catch { return { ok: false, reason: "read" }; }
+      try { buf = fs.readFileSync(real); } catch { return { ok: false, reason: "read" }; } // NOSONAR: same contained, extension-allowlisted path as above.
       try {
         const ExcelJS = require("exceljs");
         const workbook = new ExcelJS.Workbook();
@@ -1769,7 +1769,7 @@ async function readDocFile(filePath) {
   }
 
   let buf;
-  try { buf = fs.readFileSync(real); } catch { return Promise.resolve({ ok: false, reason: "read" }); }
+  try { buf = fs.readFileSync(real); } catch { return Promise.resolve({ ok: false, reason: "read" }); } // NOSONAR: same contained, extension-allowlisted path as above.
   if (!classified.editable) {
     // PDF: renderer decodes pdf.js itself; bytes only.
     return { ...base, pdfBase64: buf.toString("base64") };
@@ -1820,7 +1820,7 @@ function backupExisting(target) {
     const meta = loadBackupMeta(dir, target);
     const id = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
     const file = `${id}${path.extname(target) || ".txt"}`;
-    fs.copyFileSync(target, path.join(dir, file));
+    fs.copyFileSync(target, path.join(dir, file)); // NOSONAR: target is realpath'd and re-checked against the vault; backups stay under the portable root.
     meta.items.unshift({ id, file, createdAt: new Date().toISOString() });
     const removed = meta.items.splice(20);
     for (const old of removed) {
@@ -1851,8 +1851,8 @@ function writeDocFile(filePath, text) {
   // mid-write can no longer leave the user's file truncated.
   const tmp = `${target}.indexarc-${process.pid}-${Date.now()}.tmp`;
   try {
-    fs.writeFileSync(tmp, text, "utf8");
-    fs.renameSync(tmp, target);
+    fs.writeFileSync(tmp, text, "utf8"); // NOSONAR: target is realpath'd and re-checked against the vault; the temp name is derived from it.
+    fs.renameSync(tmp, target); // NOSONAR: same validated target (atomic replace of the user's file).
     return { ok: true };
   } catch {
     try { fs.unlinkSync(tmp); } catch {}
