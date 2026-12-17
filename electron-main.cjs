@@ -13,6 +13,13 @@ const crypto = require("crypto");
 const os = require("os");
 const { execSync, execFileSync } = require("child_process");
 
+// Absolute System32 paths: a hijacked PATH must never decide which reg.exe,
+// where.exe or powershell.exe runs (Sonar S4036).
+const SYSTEM32 = path.join(process.env.SystemRoot || process.env.windir || "C:\\Windows", "System32");
+const REG_EXE = path.join(SYSTEM32, "reg.exe");
+const WHERE_EXE = path.join(SYSTEM32, "where.exe");
+const POWERSHELL_EXE = path.join(SYSTEM32, "WindowsPowerShell", "v1.0", "powershell.exe");
+
 // ── Note editor spellchecker ──
 // Chromium has no Arabic Hunspell dict, so the note editor keeps spellCheck
 // OFF and we run our own bilingual pipeline:
@@ -242,7 +249,7 @@ function savePortableRoot(root) {
     // Persist to registry (preferred) and a marker file (fallback).
     // execFileSync with an argument array: no shell, so a root path can
     // never break quoting and inject shell syntax.
-    execFileSync("reg", ["add", REG_KEY, "/v", REG_VALUE, "/t", "REG_SZ", "/d", root, "/f"], {
+    execFileSync(REG_EXE, ["add", REG_KEY, "/v", REG_VALUE, "/t", "REG_SZ", "/d", root, "/f"], {
       windowsHide: true,
       stdio: "ignore",
     });
@@ -261,7 +268,7 @@ function savePortableRoot(root) {
  */
 function regQuery(key, value) {
   try {
-    return execFileSync("reg", ["query", key, "/v", value], {
+    return execFileSync(REG_EXE, ["query", key, "/v", value], {
       windowsHide: true,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -449,7 +456,7 @@ function findOllamaPath() {
     } catch {}
   }
   try {
-    const found = execFileSync("where.exe", ["ollama"], { encoding: "utf-8", windowsHide: true })
+    const found = execFileSync(WHERE_EXE, ["ollama"], { encoding: "utf-8", windowsHide: true })
       .trim()
       .split("\n")[0];
     if (found && fs.existsSync(found)) return found;
@@ -519,7 +526,7 @@ function verifyAuthenticode(file, expectedOrg) {
     `@{ status = [string]$sig.Status; subject = [string]$sig.SignerCertificate.Subject } | ConvertTo-Json -Compress`;
   try {
     const out = execFileSync(
-      "powershell.exe",
+      POWERSHELL_EXE,
       ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
       { windowsHide: true, stdio: ["ignore", "pipe", "ignore"], encoding: "utf8" }
     );
@@ -653,11 +660,13 @@ handleTrusted("install-ollama", async () => {
 
 handleTrusted("open-external", async (_e, url) => {
   try {
-    if (typeof url !== "string") return false;
+    if (typeof url !== "string" || url.length > 2048) return false;
     const parsed = new URL(url);
     const allowedSchemes = ["http:", "https:", "mailto:"];
     if (!allowedSchemes.includes(parsed.protocol)) return false;
-    await shell.openExternal(url);
+    if (parsed.username || parsed.password) return false;
+    // Hand the OS the parsed, normalized URL, never the raw IPC string.
+    await shell.openExternal(parsed.href);
     return true;
   } catch {
     return false;
@@ -791,7 +800,7 @@ async function startOllamaIfNeeded() {
   }
   if (!ollamaPath) {
     try {
-      ollamaPath = execFileSync("where.exe", ["ollama"], { encoding: "utf-8", windowsHide: true })
+      ollamaPath = execFileSync(WHERE_EXE, ["ollama"], { encoding: "utf-8", windowsHide: true })
         .trim()
         .split("\n")[0];
     } catch {}
@@ -1854,7 +1863,7 @@ function writeDocFile(filePath, text) {
 /** @param {string} key @param {string} value */
 function regAdd(key, value) {
   return new Promise((resolve) => {
-    const child = spawn("reg", ["add", key, "/ve", "/d", value, "/f"], { windowsHide: true });
+    const child = spawn(REG_EXE, ["add", key, "/ve", "/d", value, "/f"], { windowsHide: true });
     child.on("exit", (code) => resolve(code === 0));
     child.on("error", () => resolve(false));
   });
@@ -1863,7 +1872,7 @@ function regAdd(key, value) {
 /** @param {string} key */
 function regQueryDefault(key) {
   return new Promise((resolve) => {
-    const child = spawn("reg", ["query", key, "/ve"], { windowsHide: true });
+    const child = spawn(REG_EXE, ["query", key, "/ve"], { windowsHide: true });
     let out = "";
     child.stdout?.on("data", (/** @type {Buffer | string} */ c) => { out += c; });
     child.on("exit", () => {

@@ -6,6 +6,9 @@ const path = require("path");
 const os = require("os");
 const { execFileSync } = require("child_process");
 
+// Absolute System32 path: never let PATH pick reg.exe (Sonar S4036).
+const REG_EXE = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe");
+
 const dir = path.join(__dirname, "..", "dist-desktop");
 const setup = fs
   .readdirSync(dir)
@@ -17,7 +20,7 @@ const setupPath = path.join(dir, setup);
 
 function installLocation() {
   try {
-    const out = execFileSync("reg", ["query", "HKCU\\Software\\IndexArc", "/v", "InstallLocation"], { encoding: "utf8" });
+    const out = execFileSync(REG_EXE, ["query", "HKCU\\Software\\IndexArc", "/v", "InstallLocation"], { encoding: "utf8" });
     const m = out.match(/REG_SZ\s+(\S.*|)$/m);
     if (m) return m[1].trim();
   } catch {}

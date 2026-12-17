@@ -5,12 +5,21 @@
 // bundled SQLite also needs a C compiler (Visual Studio Build Tools).
 import { execFileSync } from "child_process";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const crateDir = path.join(root, "crates", "vault-core");
 const manifest = path.join(crateDir, "Cargo.toml");
+
+// Prefer the rustup-managed binary over whatever PATH resolves to (Sonar
+// S4036): a hijacked PATH entry must not decide which cargo runs.
+const cargoBin = (() => {
+  const home = process.env.CARGO_HOME || path.join(os.homedir(), ".cargo");
+  const candidate = path.join(home, "bin", process.platform === "win32" ? "cargo.exe" : "cargo");
+  return fs.existsSync(candidate) ? candidate : "cargo";
+})();
 
 const artifactName =
   process.platform === "win32"
@@ -25,7 +34,7 @@ const artifact = path.join(targetDir, "release", artifactName);
 const dest = path.join(root, "native", "vault-core.node");
 
 try {
-  execFileSync("cargo", ["build", "--release", "--locked", "--manifest-path", manifest], {
+  execFileSync(cargoBin, ["build", "--release", "--locked", "--manifest-path", manifest], {
     cwd: root,
     stdio: "inherit",
   });

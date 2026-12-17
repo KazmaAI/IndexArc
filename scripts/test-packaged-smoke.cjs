@@ -135,7 +135,9 @@ async function main() {
     try {
       if (process.platform === "win32") {
         const { execFileSync } = require("child_process");
-        execFileSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+        // Absolute System32 path: never let PATH pick taskkill.exe (Sonar S4036).
+        const taskkill = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe");
+        execFileSync(taskkill, ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
       } else {
         child.kill("SIGKILL");
       }

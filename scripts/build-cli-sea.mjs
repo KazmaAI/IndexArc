@@ -55,7 +55,8 @@ run(process.execPath, ["--experimental-sea-config", config]);
 // 3) Copy this Node binary and inject the blob.
 if (fs.existsSync(exe)) fs.rmSync(exe);
 fs.copyFileSync(process.execPath, exe);
-fs.chmodSync(exe, 0o755);
+// Owner rwx, group r-x, no world access (0o755 is world-executable; S2612).
+fs.chmodSync(exe, 0o750);
 if (isMac) run("codesign", ["--remove-signature", exe]);
 const postject = path.join(root, "node_modules", "postject", "dist", "cli.js");
 run(process.execPath, [postject, exe, "NODE_SEA_BLOB", blob, "--sentinel-fuse", FUSE, ...(isMac ? ["--macho-segment-name", "NODE_SEA"] : [])]);
