@@ -93,7 +93,7 @@
     "@zxcvbn-ts/core": "4.3.0",
     "@zxcvbn-ts/language-common": "4.2.0",
     "dotenv": "^17.2.3",
-    "electron": "^44.0.0",
+    "electron": "^45.7.0",
     "electron-builder": "^26.15.3",
     "esbuild": "^0.28.2",
     "express": "^4.21.2",
