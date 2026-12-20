@@ -9,12 +9,12 @@ license = "GPL-3.0-only"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-aes-gcm = "0.10"
-argon2 = "0.5"
-chacha20poly1305 = "0.10"
+aes-gcm = "0.11.1"
+argon2 = "0.6"
+chacha20poly1305 = "0.11"
 napi = { version = "2.16", default-features = false, features = ["napi4"] }
 napi-derive = "2.16"
-rand = "0.8"
+rand = { version = "0.10.5", default-features = false, features = ["sys_rng"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 sha2 = "0.11"
 zeroize = { version = "1", features = ["derive"] }
