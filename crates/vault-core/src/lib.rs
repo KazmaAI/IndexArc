@@ -4,7 +4,7 @@
 //! The Node-API exports are built into the cdylib and left out of `cargo test`.
 
 use aes_gcm::aead::{Aead, Payload};
-use aes_gcm::{Aes256Gcm, KeyInit, Nonce as AesNonce};
+use aes_gcm::{Aes256Gcm, KeyInit};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use rand::{rngs::SysRng, TryRng};
@@ -140,7 +140,7 @@ mod tests {
         let nonce = [7u8; 12];
         let ciphertext = cipher
             .encrypt(
-                &AesNonce::from(nonce),
+                &aes_gcm::Nonce::from(nonce),
                 Payload { msg: b"legacy", aad: b"v2" },
             )
             .unwrap();
