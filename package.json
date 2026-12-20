@@ -64,7 +64,7 @@
     "exceljs": "^4.4.0",
     "mammoth": "^1.13.1",
     "nspell": "^2.1.5",
-    "pdfjs-dist": "^5.4.296"
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "@cyclonedx/cyclonedx-npm": "^7.0.1",
