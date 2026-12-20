@@ -57,7 +57,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
     "@milkdown/crepe": "^7.25.0",
-    "@napi-rs/canvas": "0.1.80",
+    "@napi-rs/canvas": "1.2.1",
     "cspell-lib": "^10.7.0",
     "dompurify": "^3.5.1",
     "electron-updater": "^6.8.11",
