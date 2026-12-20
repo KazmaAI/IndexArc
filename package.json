@@ -235,7 +235,8 @@
         }
       ],
       "category": "public.app-category.productivity",
-      "artifactName": "${productName}-${version}-mac-${arch}.${ext}"
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+      "icon": "assets/icon-mac.png"
     },
     "linux": {
       "target": [
