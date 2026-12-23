@@ -1,12 +1,12 @@
+/// <reference types="vite/client" />
 import { useEffect, useRef, useState } from "react";
 import * as pdfjs from "pdfjs-dist";
 import { pdfLoadOptions } from "./sandbox/parserProtocol";
-import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, RenderTask } from "pdfjs-dist";
 
-// The worker is copied to dist/ by scripts/copy-pdf-worker.cjs and served by
-// the local vault server. Chromium's built-in PDF plugin is no longer shipped
-// with recent Electron, so pages are rendered with pdf.js instead.
-pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.mjs";
+// Keep the browser worker on the renderer version. Server-side pdf-parse ships its own worker.
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export function PdfViewer({ base64, name }: { base64: string; name: string }) {
   const host = useRef<HTMLDivElement>(null);
@@ -17,7 +17,7 @@ export function PdfViewer({ base64, name }: { base64: string; name: string }) {
     const root = host.current;
     if (!root || !base64) return;
     let cancelled = false;
-    let doc: PDFDocumentProxy | null = null;
+    let loading: PDFDocumentLoadingTask | null = null;
     let task: RenderTask | null = null;
     root.replaceChildren();
     setError("");
@@ -28,14 +28,15 @@ export function PdfViewer({ base64, name }: { base64: string; name: string }) {
         const binary = atob(base64);
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        const loading = pdfjs.getDocument(pdfLoadOptions(bytes));
-        doc = await loading.promise;
+        loading = pdfjs.getDocument(pdfLoadOptions(bytes));
+        const doc = await loading.promise;
         if (cancelled) return;
         setPages(doc.numPages);
         const scale = Math.min(2, Math.max(1, (root.clientWidth || 800) / 700));
         for (let n = 1; n <= doc.numPages; n++) {
           if (cancelled) return;
           const page = await doc.getPage(n);
+          if (cancelled) return;
           const viewport = page.getViewport({ scale });
           const canvas = document.createElement("canvas");
           canvas.width = Math.floor(viewport.width);
@@ -56,7 +57,7 @@ export function PdfViewer({ base64, name }: { base64: string; name: string }) {
     return () => {
       cancelled = true;
       try { task?.cancel(); } catch {}
-      void doc?.destroy().catch(() => {});
+      void loading?.destroy().catch(() => {});
       root.replaceChildren();
     };
   }, [base64, name]);

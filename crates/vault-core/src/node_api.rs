@@ -1,6 +1,6 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
-use rand::RngCore;
+use rand::{rngs::SysRng, TryRng};
 use zeroize::Zeroize;
 
 const SALT_LEN: usize = 16;
@@ -51,7 +51,7 @@ pub fn version() -> &'static str {
 #[napi]
 pub fn seal_text(mut password: String, aad: String, text: String) -> String {
     let mut salt = [0u8; SALT_LEN];
-    rand::thread_rng().fill_bytes(&mut salt);
+    SysRng.try_fill_bytes(&mut salt).expect("OS random source unavailable");
     let mut key = crate::derive_key(&password, &salt);
     password.zeroize();
     let mut out = salt.to_vec();

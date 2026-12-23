@@ -42,7 +42,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@napi-rs/canvas": "0.1.80",
+    "@napi-rs/canvas": "1.2.1",
     "cspell-lib": "^10.7.0",
     "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
@@ -87,7 +87,7 @@
     "@types/express": "^4.17.21",
     "@types/node": "^24.19.5",
     "@vitejs/plugin-react": "^5.0.4",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "@zxcvbn-ts/core": "4.3.0",
     "@zxcvbn-ts/language-common": "4.2.0",
     "dompurify": "^3.5.1",
@@ -101,7 +101,7 @@
     "jsdom": "^30.0.1",
     "lucide-react": "^0.546.0",
     "pdf-parse": "^2.4.5",
-    "pdfjs-dist": "^5.4.296",
+    "pdfjs-dist": "^6.5.438",
     "postject": "1.0.0-alpha.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -109,7 +109,7 @@
     "tsx": "^4.23.16",
     "typescript": "~5.8.2",
     "vite": "^6.4.6",
-    "vitest": "^4.1.11",
+    "vitest": "^5.1.2",
     "zod": "4.6.7",
     "zustand": "^5.1.0"
   },
