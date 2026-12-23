@@ -86,7 +86,7 @@
     "@tiptap/starter-kit": "^3.35.3",
     "@types/express": "^4.17.21",
     "@types/node": "^24.19.5",
-    "@vitejs/plugin-react": "^5.0.4",
+    "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
     "@zxcvbn-ts/core": "4.3.0",
     "@zxcvbn-ts/language-common": "4.2.0",
