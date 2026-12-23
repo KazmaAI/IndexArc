@@ -592,7 +592,10 @@ async function installOllama() {
 const ipcTrust = require("./shared/ipc-trust.cjs");
 /** @param {string} url */
 function isAppUrl(url) {
-  return ipcTrust.isAppUrl(url, backendPort || PORT);
+  // backendPort is 0 unless the server really reported a TCP listener. The
+  // desktop server does not listen, so a fallback to the default port here
+  // would trust whatever else happens to serve http://localhost:<PORT>.
+  return ipcTrust.isAppUrl(url, backendPort);
 }
 
 /** @param {import("electron").IpcMainInvokeEvent | import("electron").IpcMainEvent} e */
@@ -601,7 +604,7 @@ function isTrustedSender(e) {
   const windows = [];
   if (mainWindow) windows.push(mainWindow);
   if (docWindow) windows.push(docWindow);
-  return ipcTrust.isTrustedSender(e, windows, backendPort || PORT);
+  return ipcTrust.isTrustedSender(e, windows, backendPort);
 }
 
 // Defaults for EVERY webContents, including any created later: no <webview>
@@ -1835,18 +1838,12 @@ function writeDocFile(filePath, text) {
   if (typeof text !== "string" || text.length > 5_000_000) return { ok: false, reason: "size" };
   let root = "";
   try { root = getPortableRoot(); } catch { root = ""; }
-  const classified = docFiles.classifyDocPath(root, filePath);
-  if (!classified.ok || !classified.editable) return { ok: false, reason: classified.ok ? "readonly" : classified.reason };
-  let target = classified.path;
-  try {
-    if (fs.existsSync(target)) {
-      target = fs.realpathSync(target);
-      if (!docFiles.classifyDocPath(root, target).ok) return { ok: false, reason: "vault" };
-    }
-  } catch {
-    return { ok: false, reason: "path" };
-  }
-  if (fs.existsSync(target)) backupExisting(target);
+  // Links are followed first (for a new file, through its parent folder), so
+  // neither an existing link nor a junction can lead the write into the vault.
+  const resolved = docFiles.resolveWriteTarget(root, filePath);
+  if (!resolved.ok) return { ok: false, reason: resolved.reason };
+  const target = resolved.path;
+  if (resolved.exists) backupExisting(target);
   // Write to a temporary file in the same directory, then rename. A crash
   // mid-write can no longer leave the user's file truncated.
   const tmp = `${target}.indexarc-${process.pid}-${Date.now()}.tmp`;
@@ -1973,7 +1970,9 @@ ipcMain.on("docs-close-result", (e, proceed) => {
 app.on("ready", async () => {
   try {
     loadSpellcheckers();
-    await startOllamaIfNeeded();
+    // Not awaited: a slow or broken Ollama used to hold the window back for
+    // tens of seconds. The vault does not need it to start.
+    void startOllamaIfNeeded().catch((e) => logCrash("ollama-start", e));
     startBackendServer();
     createWindow();
     const opened = extractDocArgs(process.argv);
@@ -2105,6 +2104,10 @@ app.on("activate", () => {
 });
 
 app.on("will-quit", () => {
+  // A local LanguageTool JVM this process started must not outlive it.
+  try {
+    getLanguageTool().stopLocalServer();
+  } catch {}
   // The graceful stop (and its emergency flush) ran in quitWithFlush; this
   // only covers paths that skipped it.
   backendStopping = true;

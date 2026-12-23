@@ -48,3 +48,24 @@ describe("LanguageTool availability state machine", () => {
     expect(jarLookups).toBe(1); // terminal "none" — no per-keystroke respawns
   });
 });
+
+describe("LanguageTool jar discovery", () => {
+  it("never picks up a languagetool.jar from the working directory", async () => {
+    const fs = await import("fs");
+    const os = await import("os");
+    const path = await import("path");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-lt-cwd-"));
+    fs.mkdirSync(path.join(dir, "assets"));
+    fs.writeFileSync(path.join(dir, "languagetool.jar"), "not a real jar");
+    fs.writeFileSync(path.join(dir, "assets", "languagetool.jar"), "not a real jar");
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      const found: string | null = new LanguageToolService()._findJar();
+      expect(found === null || !path.resolve(found).startsWith(path.resolve(dir))).toBe(true);
+    } finally {
+      process.chdir(previous);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

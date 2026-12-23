@@ -96,7 +96,11 @@ class LanguageToolService {
 
   _findJava() {
     const isWin = process.platform === "win32";
-    const which = isWin ? "where.exe" : "which";
+    // Absolute System32 path on Windows: a hijacked PATH or working directory
+    // must not decide which where.exe runs.
+    const which = isWin
+      ? path.join(process.env.SystemRoot || process.env.windir || "C:\\Windows", "System32", "where.exe")
+      : "which";
     try {
       const res = spawnSync(which, ["java"], {
         encoding: "utf8",
@@ -113,9 +117,10 @@ class LanguageToolService {
   }
 
   _findJar() {
+    // Only locations that belong to the app itself. The working directory is
+    // whatever folder the app was launched from (a document's folder, a
+    // download folder): a jar found there would be executed at startup.
     const candidates = [
-      path.join(process.cwd(), "assets", LT_JAR_NAME),
-      path.join(process.cwd(), LT_JAR_NAME),
       path.join(__dirname, "..", "assets", LT_JAR_NAME),
       path.join(__dirname, "..", "..", "assets", LT_JAR_NAME),
     ];
