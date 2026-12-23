@@ -1626,7 +1626,9 @@ handleTrusted("docs-pick-save-md", async (_e, defaultName) => {
   const result = parent
     ? await dialog.showSaveDialog(parent, options)
     : await dialog.showSaveDialog(options);
-  return result.canceled ? null : result.filePath || null;
+  if (result.canceled || !result.filePath) return null;
+  docGrants().grant(result.filePath);
+  return result.filePath;
 });
 
 handleTrusted("docs-pick", async () => {
@@ -1644,7 +1646,9 @@ handleTrusted("docs-pick", async () => {
       title: "Open a text file",
       properties: ["openFile", "multiSelections"],
     });
-  return result.canceled ? [] : result.filePaths;
+  if (result.canceled) return [];
+  docGrants().grant(result.filePaths);
+  return result.filePaths;
 });
 
 handleTrusted("select-folder", async () => {
@@ -1658,6 +1662,80 @@ handleTrusted("select-folder", async () => {
 
 const docFiles = require("./shared/doc-files.cjs");
 const fileAssoc = require("./shared/file-assoc.cjs");
+
+// Files the document window may touch: only ones the user chose through a
+// native dialog, the command line, or a native confirmation. The list is
+// kept encrypted with the OS-bound key (it is metadata about the user's disk).
+/** @type {ReturnType<typeof import("./shared/doc-grants.cjs").createDocGrants> | null} */
+let docGrantsStore = null;
+function docGrants() {
+  if (!docGrantsStore) {
+    let file = null;
+    try { file = path.join(app.getPath("userData"), "doc-grants.bin"); } catch { file = null; }
+    docGrantsStore = require("./shared/doc-grants.cjs").createDocGrants({
+      file,
+      encrypt: (text) => {
+        try {
+          return safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text).toString("base64") : null;
+        } catch {
+          return null;
+        }
+      },
+      decrypt: (encoded) => {
+        try {
+          return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(encoded, "base64")) : null;
+        } catch {
+          return null;
+        }
+      },
+    });
+  }
+  return docGrantsStore;
+}
+
+let docGrantPromptOpen = false;
+/**
+ * A path the renderer asks to read. Granted paths pass. Anything else (a
+ * "recent file" remembered before grants existed) needs the user's yes in a
+ * native dialog, which a page cannot click.
+ * @param {string} filePath
+ * @returns {Promise<boolean>}
+ */
+async function ensureDocGranted(filePath) {
+  if (docGrants().has(filePath)) return true;
+  let root = "";
+  try { root = getPortableRoot(); } catch { root = ""; }
+  const classified = docFiles.classifyDocPath(root, filePath);
+  if (!classified.ok) return false;
+  try {
+    if (!fs.statSync(classified.path).isFile()) return false;
+  } catch {
+    return false;
+  }
+  if (docGrantPromptOpen) return false; // one question at a time
+  docGrantPromptOpen = true;
+  try {
+    const parent = docWindow && !docWindow.isDestroyed() ? docWindow : mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const options = {
+      type: /** @type {"question"} */ ("question"),
+      buttons: ["Open", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      title: "IndexArc Files",
+      message: "Open this file?",
+      detail: `${classified.path}\n\nIt was not chosen in a file dialog during this version of IndexArc.`,
+      noLink: true,
+    };
+    const result = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+    if (result.response !== 0) return false;
+    docGrants().grant(classified.path);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    docGrantPromptOpen = false;
+  }
+}
 
 /** @param {string} root @param {string} raw */
 function existingDoc(root, raw) {
@@ -1700,6 +1778,9 @@ function extractDocArgs(argv) {
 
 /** @param {string[]} paths */
 function deliverDocPaths(paths) {
+  // Only the main process calls this (command line, second instance, file
+  // association): these are paths the user opened, so they are granted.
+  docGrants().grant(paths);
   const fresh = paths.filter((p) => !pendingDocPaths.includes(p));
   pendingDocPaths.push(...fresh);
   if (docWindow && !docWindow.isDestroyed()) {
@@ -2006,8 +2087,18 @@ function regQueryDefault(key) {
   });
 }
 
-handleTrusted("docs-read", (_e, filePath) => readDocFile(String(filePath || "")));
-handleTrusted("docs-write", (_e, filePath, text) => writeDocFile(String(filePath || ""), String(text ?? "")));
+handleTrusted("docs-read", async (_e, filePath) => {
+  const target = String(filePath || "");
+  if (!(await ensureDocGranted(target))) return { ok: false, reason: "denied" };
+  return readDocFile(target);
+});
+handleTrusted("docs-write", (_e, filePath, text) => {
+  const target = String(filePath || "");
+  // No prompt on the write path: a file is read (and granted) before it can
+  // be edited, and a new file comes from the save dialog.
+  if (!docGrants().has(target)) return { ok: false, reason: "denied" };
+  return writeDocFile(target, String(text ?? ""));
+});
 // Recent file paths are metadata about the user's disk; keep them encrypted
 // with the OS-bound key instead of plaintext in the renderer's storage.
 handleTrusted("text-encrypt", (_e, text) => {
@@ -2030,6 +2121,7 @@ handleTrusted("docs-take-pending", () => pendingDocPaths.splice(0));
 handleTrusted("docs-open-window", () => { openDocWindow([]); });
 handleTrusted("docs-backups", (_e, filePath) => {
   const target = String(filePath || "");
+  if (!docGrants().has(target)) return { ok: false, items: [] };
   const dir = fileBackupDir(target);
   if (!dir) return { ok: false, items: [] };
   const meta = loadBackupMeta(dir, target);
@@ -2044,6 +2136,7 @@ handleTrusted("docs-backups", (_e, filePath) => {
 });
 handleTrusted("docs-backup-read", (_e, filePath, id) => {
   const target = String(filePath || "");
+  if (!docGrants().has(target)) return { ok: false };
   const dir = fileBackupDir(target);
   if (!dir) return { ok: false };
   const item = loadBackupMeta(dir, target).items.find((x) => x.id === String(id));
@@ -2077,6 +2170,7 @@ handleTrusted("file-assoc", async (_e, kind, enabled) => {
 
 ipcMain.on("docs-write-sync", (e, filePath, text) => {
   if (!isTrustedSender(e)) { e.returnValue = false; return; }
+  if (!docGrants().has(filePath)) { e.returnValue = false; return; }
   e.returnValue = !!writeDocFile(filePath, text).ok;
 });
 ipcMain.on("scratchpad-changed-from-doc", (e) => {
