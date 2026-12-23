@@ -8,7 +8,7 @@ import type { DatabaseSync as DatabaseSyncT, StatementSync } from "node:sqlite";
 // One row per record. The store above this layer seals every body with
 // AES-256-GCM and AAD = (table, id, schema); this file only moves opaque
 // bytes and never sees a key. Built on Node's own `node:sqlite` (present in
-// Electron 44's Node 24), so there is no native module to rebuild.
+// Electron's Node 24), so there is no native module to rebuild.
 //
 // Durability: WAL journal + synchronous=FULL, so a committed transaction
 // survives a crash or power loss. secure_delete=ON overwrites freed pages,

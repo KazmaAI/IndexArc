@@ -232,7 +232,7 @@ The server is bundled to a single **`dist/server.cjs`** so packaged builds need 
 
 ## Electron shell
 
-- **`electron-main.cjs`** — main process (Electron 44, hardened: sandbox, contextIsolation, no Node integration, CSP, fuses, ASAR integrity). Resolves the portable root, `utilityProcess.fork()`s the server with in-memory transport (`INDEXARC_NO_LISTEN=1` — the packaged EXE never opens a TCP port and **cannot serve a Cloudflare Tunnel**; use the standalone/Docker build for remote access), creates the window after the token-fingerprint `/api/ping`, manages the **tray**, Ollama IPC, and the Files window (whose DOCX/XLSX parsing runs in a worker thread, never on the main thread).
+- **`electron-main.cjs`** — main process (Electron 45, hardened: sandbox, contextIsolation, no Node integration, CSP, fuses, ASAR integrity). Resolves the portable root, `utilityProcess.fork()`s the server with in-memory transport (`INDEXARC_NO_LISTEN=1` — the packaged EXE never opens a TCP port and **cannot serve a Cloudflare Tunnel**; use the standalone/Docker build for remote access), creates the window after the token-fingerprint `/api/ping`, manages the **tray**, Ollama IPC, and the Files window (whose DOCX/XLSX parsing runs in a worker thread, never on the main thread).
 - **`preload.cjs`** — exposes `window.electronAPI` via `contextBridge`: 24 sender-checked invoke channels (folder picking, Ollama lifecycle, clipboard, doc read/write/backups, text crypto, spellcheck, file association, updater) plus the in-memory API token. Every handler verifies the caller is the main window's top frame on the app origin (`shared/ipc-trust.cjs`).
 
 Details in [Architecture → Electron shell](./ARCHITECTURE.md#electron-shell).

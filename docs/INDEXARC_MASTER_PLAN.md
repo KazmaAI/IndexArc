@@ -2,7 +2,7 @@
 
 ## 1. Executive Mandate & Non-Negotiables
 
-IndexArc will be upgraded **in place** rather than rewritten from scratch. Keeping the hardened Electron 44 shell preserves months of working infrastructure (sandbox fuses, CSP, `asar` integrity, Azure Trusted Signing / SignPath pipelines, Storage v2 recovery, folder watcher, unidentified triage inbox, CLI, and E2E tests) while eliminating multi-webview rendering regressions across Windows, macOS, and Linux.
+IndexArc will be upgraded **in place** rather than rewritten from scratch. Keeping the hardened Electron shell (Electron 45 today) preserves months of working infrastructure (sandbox fuses, CSP, `asar` integrity, Azure Trusted Signing / SignPath pipelines, Storage v2 recovery, folder watcher, unidentified triage inbox, CLI, and E2E tests) while eliminating multi-webview rendering regressions across Windows, macOS, and Linux.
 
 ### Core Product Principles
 1. **Desktop Footprint Acceptance:** A ~150 MB Electron distribution is accepted in exchange for deterministic 120 FPS Chromium typography, consistent ProseMirror/CodeMirror behavior, and identical bidirectional English/Arabic (EN/AR) rendering on every OS.
@@ -17,7 +17,7 @@ IndexArc will be upgraded **in place** rather than rewritten from scratch. Keepi
 
 | Layer | Locked Production Choice | Architectural Rationale |
 |---|---|---|
-| **Desktop Shell** | **Hardened Electron 44** (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, strict CSP, fuses, signed updates) | Matches 1Password 8, Signal Desktop, Notion, and Claude Desktop; avoids Linux WebKitGTK and macOS WKWebView RTL editor bugs. |
+| **Desktop Shell** | **Hardened Electron 45** (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, strict CSP, fuses, signed updates) | Matches 1Password 8, Signal Desktop, Notion, and Claude Desktop; avoids Linux WebKitGTK and macOS WKWebView RTL editor bugs. |
 | **Trusted Core & Crypto** | **Rust Core (`NAPI-RS`)** inside an isolated Electron **`utilityProcess`** (`argon2`, `XChaCha20-Poly1305`, `zeroize`, OS Keychain / Biometrics) | Keeps master keys out of V8 heap memory, eliminates local HTTP bearer tokens, and adds hardware-backed Windows Hello / Touch ID unlock. |
 | **Encrypted Storage** | **Static SQLCipher 4 (`rusqlite`)** + Atomic **`VACUUM INTO`** Snapshots | Stores records, `FTS5` full-text indexes, and `sqlite-vec` embeddings inside one portable encrypted `.vault` file without leaking plaintext index tokens on disk. |
 | **Unified Text Surface** | **Headless TipTap (`@tiptap/markdown`)** + **CodeMirror 6** inside one **`VaultDocumentSurface`** | Lossless CommonMark + GFM storage for vault notes; mounts CodeMirror 6 `NodeView` blocks inside rich notes so embedded code matches standalone code files. |
@@ -34,7 +34,7 @@ The table in §2 is the **target**. This section records what actually shipped, 
 
 | Target row | Reality |
 |---|---|
-| Desktop Shell | **Shipped.** Hardened Electron 44 (sandbox, contextIsolation, no Node integration, CSP, fuses, ASAR integrity). macOS artifacts are experimental/host-arch-only (audit 9.5). |
+| Desktop Shell | **Shipped.** Hardened Electron 45 (sandbox, contextIsolation, no Node integration, CSP, fuses, ASAR integrity). macOS artifacts are experimental/host-arch-only (audit 9.5). |
 | Trusted Core (Rust) | **Partial.** `crates/vault-core` builds and is verified at startup (`vaultCoreReady()` boot round-trip); the live store/crypto remains TypeScript (Argon2id + AES-256-GCM in `server/crypto.ts`). Biometric unlock is a mock, not hardware-backed. |
 | Encrypted Storage | **Partial (fallback is production).** Storage v2 shipped: SQLite (`node:sqlite`) + per-record AES-GCM + AAD + keyed `rowsum`, envelope companions with file-role AAD. SQLCipher 4, FTS5, and sqlite-vec did **not** ship (toolchain fallback in Phase 6 below is the live design). |
 | Unified Text Surface | **Partial.** Shared surface chrome (`VaultDocumentSurface`) and CodeMirror-6 code blocks in notes shipped; notes remain HTML-stored — Markdown exists as converter/export and the Markdown editor surface, NOT as canonical note storage. |
@@ -134,7 +134,7 @@ One editor-agnostic TypeScript service feeds both ProseMirror decorations (TipTa
 
 ## 6. Execution laws
 
-1. Upgrade in place. Do not migrate to Tauri. Do not rewrite the Electron 44 shell.
+1. Upgrade in place. Do not migrate to Tauri. Do not rewrite the Electron shell. Electron major upgrades are allowed when the full CI run is green.
 2. Work slice by slice from `docs/REFACTOR_PROGRESS.md`. Mark `[-]` while implementing, `[x]` only after typecheck and the slice tests pass, then commit locally.
 3. Never `git push`. Never weaken or skip an existing assertion to force green.
 4. Single-run test commands only (`npx vitest run`, `npx playwright test`, `cargo test`). No watch mode and no interactive prompts.
