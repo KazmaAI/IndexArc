@@ -109,4 +109,27 @@ function verifyDist(distDir, manifestPath) {
   return { ok: true, checked: entries.length };
 }
 
-module.exports = { MANIFEST_NAME, hashDist, verifyDist };
+/**
+ * Re-check ONE dist file against the manifest, right before it is executed.
+ * The full check runs once at startup; a file loaded later (the parse worker,
+ * on every document open) could have been swapped in between.
+ * @param {string} distDir
+ * @param {string} manifestPath
+ * @param {string} rel POSIX-style path relative to distDir
+ * @returns {boolean}
+ */
+function verifyDistFile(distDir, manifestPath, rel) {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+    const expected = manifest && manifest.algorithm === "sha256" && manifest.files ? manifest.files[rel] : null;
+    if (typeof expected !== "string" || !expected) return false;
+    const abs = path.resolve(distDir, rel);
+    const relToDist = path.relative(distDir, abs);
+    if (!relToDist || relToDist.startsWith("..") || path.isAbsolute(relToDist)) return false;
+    return sha256File(abs) === expected;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { MANIFEST_NAME, hashDist, verifyDist, verifyDistFile };

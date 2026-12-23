@@ -145,5 +145,18 @@ function MarkdownEditor({ value, onChange, onReady, readOnly }, ref) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ProseMirror reads the `editable` prop only when its props or state are
+  // updated. Without this, "Enable disk editing" left the rich view read-only
+  // until something else happened to dispatch a transaction.
+  useEffect(() => {
+    const crepe = crepeRef.current;
+    if (!crepe) return;
+    try {
+      crepe.editor.action((ctx) => {
+        ctx.get(editorViewCtx).setProps({ editable: () => !readOnlyRef.current });
+      });
+    } catch { /* editor not ready: create() applies the current value */ }
+  }, [readOnly]);
+
   return <div ref={host} className="doc-markdown min-h-[60vh]" dir="auto" />;
 });

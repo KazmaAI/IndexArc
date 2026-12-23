@@ -8,6 +8,17 @@ export function ghostKeyAction(event: { key: string; ctrlKey?: boolean; metaKey?
   return null;
 }
 
+/**
+ * The text to insert when a suggestion is accepted after `before`. A space
+ * is added only when neither side already has one, so accepting never makes
+ * a double space or glues two words together.
+ */
+export function ghostInsertText(before: string, text: string): string {
+  if (!text) return "";
+  if (!before || /\s$/.test(before) || /^\s/.test(text)) return text;
+  return ` ${text}`;
+}
+
 export function acceptGhost(ghost: string, action: Exclude<GhostAction, "dismiss">): { taken: string; rest: string } {
   if (!ghost) return { taken: "", rest: "" };
   if (action === "all") return { taken: ghost, rest: "" };

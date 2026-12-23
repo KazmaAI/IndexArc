@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { drainScratchpadSaves, setSyncedScratchpadTabs, enqueueScratchpadSave, setScratchpadConflictHandler, setScratchpadFailureHandler, getUnsyncedScratchpadTabs, mergeSyncedScratchpadTab } from "../../scratchpadSaveQueue";
-import { mergeLoadedTabs } from "../../lib/mergeLoadedTabs";
+import { dropUntouchedPlaceholders, mergeLoadedTabs } from "../../lib/mergeLoadedTabs";
 import { ScratchTab } from "../../types";
 import { normalizeServerTab } from "../../lib/serverTabs";
 import { dropLegacyLocalTabs } from "./noteTabs";
@@ -62,7 +62,8 @@ export function useScratchpadSync({ initial, serverLoaded, setActiveId, setArchi
         setSyncedScratchpadTabs(serverTabs);
         if (serverTabs.length) {
           // Keep a name or a paragraph that was typed while this fetch was in flight.
-          const merged = mergeLoadedTabs(serverTabs, tabsRef.current, getUnsyncedScratchpadTabs());
+          const mountIds = initial.current.map((t) => t.id);
+          const merged = mergeLoadedTabs(serverTabs, dropUntouchedPlaceholders(tabsRef.current, mountIds), dropUntouchedPlaceholders(getUnsyncedScratchpadTabs(), mountIds));
           setTabs(merged);
           for (const m of merged) {
             const s = serverTabs.find((x) => x.id === m.id);
@@ -142,8 +143,17 @@ export function useScratchpadSync({ initial, serverLoaded, setActiveId, setArchi
             : [];
           if (!serverTabs.length) return;
           const before = new Set(tabsRef.current.map((t) => t.id));
+          // Which notes hold words the server has not seen is decided against
+          // the OLD mirror, before the fresh server copy replaces it. Only
+          // those (and tabs the server does not know) are merged as local
+          // state: an already-saved local copy must not beat a newer server
+          // copy and then be saved back over it.
+          const unsynced = getUnsyncedScratchpadTabs();
+          const unsyncedIds = new Set(unsynced.map((t) => t.id));
+          const serverIds = new Set(serverTabs.map((t) => t.id));
+          const localEdits = tabsRef.current.filter((t) => unsyncedIds.has(t.id) || !serverIds.has(t.id));
           setSyncedScratchpadTabs(serverTabs);
-          const merged = mergeLoadedTabs(serverTabs, tabsRef.current, getUnsyncedScratchpadTabs());
+          const merged = mergeLoadedTabs(serverTabs, localEdits, unsynced);
           setTabs(merged);
           const added = merged.find((t) => !before.has(t.id));
           if (added) setActiveId(added.id);

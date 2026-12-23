@@ -73,9 +73,10 @@ function compareVersions(a, b) {
  *   app: import("electron").App,
  *   handleTrusted: (channel: string, fn: (e: import("electron").IpcMainInvokeEvent, ...args: any[]) => any) => void,
  *   send: (channel: string, payload: unknown) => void,
+ *   beforeInstall?: () => Promise<unknown>,
  * }} deps
  */
-function registerUpdater({ app, handleTrusted, send }) {
+function registerUpdater({ app, handleTrusted, send, beforeInstall }) {
   let publisherNames = /** @type {string[]} */ ([]);
   try {
     publisherNames = parsePublisherNames(fs.readFileSync(path.join(process.resourcesPath, "app-update.yml"), "utf8"));
@@ -91,6 +92,9 @@ function registerUpdater({ app, handleTrusted, send }) {
 
   /** @type {import("electron-updater").AppUpdater | null} */
   let updater = null;
+  // Set by a check that found a newer version / by a finished download.
+  let available = false;
+  let downloaded = false;
   const getUpdater = () => {
     if (updater) return updater;
     updater = require("electron-updater").autoUpdater;
@@ -99,7 +103,10 @@ function registerUpdater({ app, handleTrusted, send }) {
     updater.allowPrerelease = false;
     updater.allowDowngrade = false;
     updater.on("download-progress", (p) => send("update-progress", { percent: Math.round(p.percent || 0) }));
-    updater.on("update-downloaded", (info) => send("update-ready", { version: info.version }));
+    updater.on("update-downloaded", (info) => {
+      downloaded = true;
+      send("update-ready", { version: info.version });
+    });
     updater.on("error", (err) => send("update-error", { message: String(err && err.message ? err.message : err) }));
     return updater;
   };
@@ -110,7 +117,7 @@ function registerUpdater({ app, handleTrusted, send }) {
     try {
       const res = await getUpdater().checkForUpdates();
       const latest = res && res.updateInfo ? res.updateInfo.version : current;
-      const available = compareVersions(latest, current) > 0;
+      available = compareVersions(latest, current) > 0;
       return {
         status: available ? "available" : "current",
         current,
@@ -126,14 +133,30 @@ function registerUpdater({ app, handleTrusted, send }) {
 
   handleTrusted("update-download", async () => {
     if (!policy.canInstall) return { ok: false, reason: policy.reason };
-    await getUpdater().downloadUpdate();
-    return { ok: true };
+    // electron-updater throws when asked to download before a check found
+    // something; answer in the same shape as every other refusal instead.
+    if (!available) return { ok: false, reason: "not-checked" };
+    try {
+      await getUpdater().downloadUpdate();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, reason: "download-failed", message: e instanceof Error ? e.message : String(e) };
+    }
   });
 
   handleTrusted("update-install", async () => {
-    if (!policy.canInstall || !updater) return { ok: false, reason: policy.reason || "not-downloaded" };
-    // The normal quit path still runs (renderer flush, server shutdown).
-    setImmediate(() => updater && updater.quitAndInstall(false, true));
+    if (!policy.canInstall || !updater || !downloaded) return { ok: false, reason: policy.reason || "not-downloaded" };
+    // quitAndInstall starts the installer right away, and the installer
+    // closes a running app. So unsaved work is flushed to disk FIRST; the
+    // normal quit path (flush again, server shutdown) still runs afterwards.
+    setImmediate(async () => {
+      try {
+        if (beforeInstall) await beforeInstall();
+      } catch {
+        /* the quit path flushes again */
+      }
+      if (updater) updater.quitAndInstall(false, true);
+    });
     return { ok: true };
   });
 

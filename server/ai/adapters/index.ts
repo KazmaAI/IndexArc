@@ -2,7 +2,7 @@ import { anthropicAdapter } from "./anthropic.js";
 import { geminiAdapter } from "./gemini.js";
 import { ollamaAdapter } from "./ollama.js";
 import { groqAdapter, localOpenAiAdapter, openaiAdapter, openrouterAdapter } from "./openaiCompatible.js";
-import type { ProviderAdapter, ProviderId } from "./types.js";
+import type { ProviderAdapter } from "./types.js";
 
 export type { ActiveProvider, GenerateMode, GenerateRequest, ProviderAdapter, ProviderId } from "./types.js";
 
@@ -25,8 +25,4 @@ const BY_ID = new Map<string, ProviderAdapter>(ADAPTERS.map((a) => [a.id, a]));
 /** The adapter for a provider id, or undefined (e.g. "heuristic", "auto"). */
 export function getAdapter(id: string | undefined | null): ProviderAdapter | undefined {
   return id ? BY_ID.get(id) : undefined;
-}
-
-export function isProviderId(id: string): id is ProviderId {
-  return BY_ID.has(id);
 }

@@ -5,6 +5,9 @@ export interface PipeServer {
   close: () => Promise<void>;
 }
 
+/** One frame is a request line; anything larger than this is not ours. */
+const MAX_FRAME_CHARS = 4 * 1024 * 1024;
+
 /** Newline-framed JSON commands on a user-local pipe. The handler returns one JSON object. */
 export function listenCommandPipe(
   pipePath: string,
@@ -12,20 +15,34 @@ export function listenCommandPipe(
 ): Promise<PipeServer> {
   const server = net.createServer((socket) => {
     let buffer = "";
+    // A client that dies mid-request must not take the server down: an
+    // unhandled socket 'error' would reach uncaughtException and restart it.
+    socket.on("error", () => socket.destroy());
+    const reply = (value: unknown) => {
+      if (socket.destroyed || !socket.writable) return;
+      try {
+        socket.write(`${JSON.stringify(value)}\n`);
+      } catch {
+        socket.destroy();
+      }
+    };
     socket.on("data", (chunk) => {
       buffer += chunk.toString("utf8");
+      if (buffer.length > MAX_FRAME_CHARS && !buffer.includes("\n")) {
+        socket.destroy();
+        return;
+      }
       let split = buffer.indexOf("\n");
       while (split >= 0) {
         const line = buffer.slice(0, split);
         buffer = buffer.slice(split + 1);
-        let response: unknown;
         try {
           Promise.resolve(handle(JSON.parse(line))).then(
-            (value) => socket.write(`${JSON.stringify(value)}\n`),
-            () => socket.write(`${JSON.stringify({ ok: false, error: "bad-frame" })}\n`),
+            (value) => reply(value),
+            () => reply({ ok: false, error: "bad-frame" }),
           );
         } catch {
-          socket.write(`${JSON.stringify({ ok: false, error: "bad-frame" })}\n`);
+          reply({ ok: false, error: "bad-frame" });
         }
         split = buffer.indexOf("\n");
       }

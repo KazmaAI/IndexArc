@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeLoadedTabs } from "./mergeLoadedTabs";
+import { dropUntouchedPlaceholders, mergeLoadedTabs } from "./mergeLoadedTabs";
 import type { ScratchTab } from "../types";
 
 const tab = (id: string, title: string, content: string, extra: Partial<ScratchTab> = {}): ScratchTab => ({ id, title, content, ...extra });
@@ -40,6 +40,22 @@ describe("mergeLoadedTabs", () => {
     const merged = mergeLoadedTabs(server, local, []);
     expect(merged.map((t) => t.id)).toEqual(["a", "new-1"]);
     expect(merged[1].content).toBe("<p>fresh</p>");
+  });
+
+  it("does not turn the mount placeholder into a new empty note", () => {
+    const server = [{ id: "a", title: "Real", content: "<p>text</p>", rev: 3 }];
+    const placeholder = { id: "p", title: "Scratch 1", content: "<p></p>" };
+    const local = dropUntouchedPlaceholders([placeholder], ["p"]);
+    expect(mergeLoadedTabs(server, local, []).map((t) => t.id)).toEqual(["a"]);
+  });
+
+  it("keeps a placeholder the user typed in or named, and a blank tab they added", () => {
+    const typed = { id: "p", title: "Scratch 1", content: "<p>hello</p>" };
+    const named = { id: "p", title: "Plans", content: "<p></p>", title_custom: true };
+    const added = { id: "new", title: "Scratch 2", content: "<p></p>" };
+    expect(dropUntouchedPlaceholders([typed], ["p"])).toEqual([typed]);
+    expect(dropUntouchedPlaceholders([named], ["p"])).toEqual([named]);
+    expect(dropUntouchedPlaceholders([added], ["p"])).toEqual([added]);
   });
 
   it("does not let an old local cache replace a server rename", () => {

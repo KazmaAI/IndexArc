@@ -307,7 +307,7 @@ export class RecordDb {
   static imageIsFullyEncrypted(bytes: Buffer, tmpDir: string): boolean {
     const tmp = path.join(tmpDir, `.vault-db-check-${process.pid}-${Date.now()}.tmp`);
     fs.mkdirSync(tmpDir, { recursive: true });
-    fs.writeFileSync(tmp, bytes);
+    fs.writeFileSync(tmp, bytes, { mode: 0o600 });
     const db = new RecordDb(tmp);
     try {
       db.open();

@@ -40,4 +40,29 @@ describe("remote token prompt latch", () => {
     expect(a).toBe(b);
     await a;
   });
+
+  it("a 401 after a successful load re-acquires the token and retries with it", async () => {
+    Object.defineProperty(window, "location", { value: new URL("http://localhost/"), writable: true });
+    const tokens = ["old-token", "new-token"];
+    const seen: (string | null)[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/auth/bootstrap")) return new Response(JSON.stringify({ token: tokens.shift() }), { status: 200 });
+      const sent = new Headers(init?.headers).get("X-IndexArc-Token");
+      seen.push(sent);
+      return new Response("{}", { status: sent === "new-token" ? 200 : 401 });
+    });
+    window.fetch = fetchMock as unknown as typeof window.fetch;
+    vi.resetModules();
+    const { installApiAuth, loadApiToken } = await import("./apiAuth");
+    expect(await loadApiToken()).toBe("old-token");
+    installApiAuth();
+
+    // Two requests fail together: one refresh, and both retry with the new token.
+    const [r1, r2] = await Promise.all([window.fetch("/api/entries"), window.fetch("/api/settings")]);
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(seen).toEqual(["old-token", "old-token", "new-token", "new-token"]);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes("bootstrap")).length).toBe(2);
+  });
 });

@@ -6,10 +6,6 @@ import { getAdapter } from "../ai/adapters/index.js";
 import { addLog } from "../logs.js";
 import { htmlToPlainText } from "../htmlText.js";
 
-function maskValue(v: string): string {
-  if (v.length <= 8) return "••••••••";
-  return `${v.slice(0, 4)}…${v.slice(-4)}`;
-}
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -382,5 +378,3 @@ ${matchesContext}`;
   addLog("ASK", `Query processed → ${results.length} hit(s) via ${provider_used}`);
   return { results, answer, provider_used, mode: "hybrid" };
 }
-
-export { maskValue };

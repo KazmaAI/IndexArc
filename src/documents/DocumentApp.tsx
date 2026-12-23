@@ -215,7 +215,8 @@ export default function DocumentApp() {
   useEffect(() => {
     const api = window.electronAPI;
     void api?.takePendingDocs?.().then((paths) => { if (paths?.length) void openPaths(paths); });
-    api?.onDocsOpen?.((paths) => { if (paths?.length) void openPaths(paths); });
+    const off = api?.onDocsOpen?.((paths) => { if (paths?.length) void openPaths(paths); });
+    return () => { off?.(); };
   }, [openPaths]);
 
   // Serialize writes so two overlapping saves cannot land on disk out of
@@ -249,7 +250,8 @@ export default function DocumentApp() {
       }
       window.electronAPI?.docsFlushComplete?.();
     };
-    window.electronAPI?.onDocsFlushRequest?.(flush);
+    const off = window.electronAPI?.onDocsFlushRequest?.(flush);
+    return () => { off?.(); };
   }, []);
 
   const askClose = (paths: string[], action: "tab" | "window") => {
@@ -265,9 +267,10 @@ export default function DocumentApp() {
   askCloseRef.current = askClose;
 
   useEffect(() => {
-    window.electronAPI?.onDocsRequestClose?.(() => {
+    const off = window.electronAPI?.onDocsRequestClose?.(() => {
       askCloseRef.current(docsRef.current.map((d) => d.path), "window");
     });
+    return () => { off?.(); };
   }, []);
 
   const current = docs.find((d) => d.path === active) || docs[0];
@@ -391,18 +394,23 @@ export default function DocumentApp() {
       }
     }
     const id = crypto.randomUUID();
-    const res = await fetch(`/api/scratchpad/tabs/${encodeURIComponent(id)}/content`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        content: textToNoteHtml(doc.text || ""),
-        title: titleFrom(doc.name),
-        title_custom: true,
-      }),
-    });
+    let res: Response | null = null;
+    try {
+      res = await fetch(`/api/scratchpad/tabs/${encodeURIComponent(id)}/content`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: textToNoteHtml(doc.text || ""),
+          title: titleFrom(doc.name),
+          title_custom: true,
+        }),
+      });
+    } catch {
+      res = null; // server unreachable: reported below like any other failure
+    }
     setAskPassword(false);
     setPassword("");
-    if (res.ok) {
+    if (res?.ok) {
       window.electronAPI?.notifyScratchpadChanged?.();
       setStatus(t("docs_added"));
     } else {
@@ -522,6 +530,8 @@ export default function DocumentApp() {
         if (d && d.text !== d.savedText) {
           const ok = await write(d, d.text);
           if (!ok) {
+            // The main process is waiting for an answer to its close request.
+            if (ask.action === "window") window.electronAPI?.docsCloseResult?.(false);
             setCloseAsk(null);
             return;
           }
@@ -544,7 +554,19 @@ export default function DocumentApp() {
     if (!current) return;
     const res = await window.electronAPI?.readDocBackup?.(current.path, id);
     if (res?.ok && typeof res.text === "string") {
-      await write(current, res.text);
+      const restored = res.text;
+      const ok = await write(current, restored);
+      if (!ok) {
+        // write() reports a failed save itself; with disk editing off it
+        // returns false without a word, so say why nothing happened.
+        if (!editingRef.current[current.path]) setStatus(t("docs_readonly"));
+        return;
+      }
+      // Show the restored text too. Only the saved baseline used to change,
+      // so the editor kept the old text, the file looked unsaved, and the
+      // next save wrote the old text straight back over the restore.
+      setDocs((prev) => prev.map((d) => (d.path === current.path ? { ...d, text: restored, savedText: restored } : d)));
+      setDocEpoch((x) => x + 1);
       setHistoryOpen(false);
     } else {
       setStatus(t("docs_cannot_open"));
@@ -612,6 +634,7 @@ export default function DocumentApp() {
             canEdit={current.editable}
             editing={!!editingPaths[current.path]}
             onEnableEditing={() => setEditingPaths((prev) => ({ ...prev, [current.path]: true }))}
+            labels={{ viewing: t("surface_viewing"), enable: t("surface_enable_editing"), lines: t("surface_lines"), words: t("note_words"), chars: t("surface_chars"), rich: t("docs_rich"), source: t("docs_source") }}
           />
           <span style={{ color: current.editable ? (current.text === current.savedText ? "var(--emerald)" : "var(--amber)") : "var(--text-muted)" }}>
             {current.editable ? (current.text === current.savedText ? t("docs_saved") : t("docs_unsaved")) : t("docs_readonly")}
@@ -705,8 +728,8 @@ export default function DocumentApp() {
             />
           </div>
         )}
-        {current && isMarkdown(current.ext) && (
-          <div data-doc-scroll className={mode === "rich" ? "relative h-full overflow-auto" : "hidden"}>
+        {current && isMarkdown(current.ext) && mode === "rich" && (
+          <div data-doc-scroll className="relative h-full overflow-auto">
             {!richReady && <pre className="doc-fill" dir="auto">{current.text}</pre>}
             <div ref={richContentRef} className={richReady ? "block" : "hidden"}>
               <MarkdownEditor

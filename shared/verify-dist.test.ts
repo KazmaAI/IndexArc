@@ -5,7 +5,7 @@ import path from "path";
 import { createRequire } from "module";
 
 const require = createRequire(import.meta.url);
-const { hashDist, verifyDist } = require("./verify-dist.cjs");
+const { hashDist, verifyDist, verifyDistFile } = require("./verify-dist.cjs");
 
 describe("verify-dist", () => {
   let root: string;
@@ -40,6 +40,16 @@ describe("verify-dist", () => {
     const res = verifyDist(dist, manifest);
     expect(res.ok).toBe(false);
     expect(res.problems).toEqual(["server.cjs: hash mismatch"]);
+  });
+
+  it("re-checks a single file before it is run", () => {
+    expect(verifyDistFile(dist, manifest, "server.cjs")).toBe(true);
+    expect(verifyDistFile(dist, manifest, "assets/index.js")).toBe(true);
+    fs.appendFileSync(path.join(dist, "assets", "index.js"), "\n// swapped after startup");
+    expect(verifyDistFile(dist, manifest, "assets/index.js")).toBe(false);
+    expect(verifyDistFile(dist, manifest, "not-listed.cjs")).toBe(false);
+    expect(verifyDistFile(dist, manifest, "../dist-manifest.json")).toBe(false);
+    expect(verifyDistFile(dist, path.join(root, "missing.json"), "server.cjs")).toBe(false);
   });
 
   it("rejects a missing file", () => {

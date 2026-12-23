@@ -120,7 +120,7 @@ export function NoteAppPicker({ app, apps, onChange, disabled, t }: { app?: stri
         aria-expanded={!!m.at}
         className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold whitespace-nowrap disabled:opacity-50"
         style={{ background: app ? "var(--accent-bg)" : "transparent", color: app ? "var(--accent-bright)" : "var(--text-muted)", border: app ? "1px solid var(--border-glow)" : "1px dashed var(--border)" }}
-        title={t("notes_app_title")}
+        title={t("notes_app_title")} aria-label={t("notes_app_title")}
       >
         <AppWindow className="w-3.5 h-3.5 shrink-0" />
         <span className="max-w-[9rem] truncate">{app || t("notes_app_none")}</span>

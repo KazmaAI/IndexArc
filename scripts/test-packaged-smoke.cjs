@@ -148,7 +148,51 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`[packaged-smoke] FAILED: ${error && error.message ? error.message : error}`);
-  process.exit(1);
-});
+// Second proof: the integrity gate actually refuses. One byte is appended to
+// the unpacked server bundle; the app must NOT load its window (it shows an
+// error box instead). The file is restored afterwards.
+async function tamperCheck() {
+  const exe = path.join(process.cwd(), "dist-desktop", "win-unpacked", "IndexArc.exe");
+  const target = path.join(process.cwd(), "dist-desktop", "win-unpacked", "resources", "app.asar.unpacked", "dist", "server.cjs");
+  let original;
+  try {
+    original = fs.readFileSync(target);
+  } catch {
+    throw new Error(`tamper target not found: ${target}`);
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-packaged-tamper-"));
+  const port = await freePort();
+  fs.writeFileSync(target, Buffer.concat([original, Buffer.from("\n// tampered\n")]));
+  const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${path.join(root, "profile")}`], {
+    env: { ...process.env, INDEXARC_ROOT: root },
+    stdio: "ignore",
+    windowsHide: false,
+  });
+  try {
+    let loaded = null;
+    try {
+      loaded = await waitForPage(port, 25_000);
+    } catch {
+      loaded = null; // expected: no app page ever appears
+    }
+    if (loaded) throw new Error(`a modified server bundle was loaded anyway (${loaded.url})`);
+    console.log("[packaged-smoke] tamper check OK: a modified dist file is refused");
+  } finally {
+    try {
+      const { execFileSync } = require("child_process");
+      const taskkill = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe");
+      execFileSync(taskkill, ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    } catch {}
+    fs.writeFileSync(target, original);
+    try {
+      fs.rmSync(root, { recursive: true, force: true });
+    } catch {}
+  }
+}
+
+main()
+  .then(() => (process.platform === "win32" ? tamperCheck() : undefined))
+  .catch((error) => {
+    console.error(`[packaged-smoke] FAILED: ${error && error.message ? error.message : error}`);
+    process.exit(1);
+  });

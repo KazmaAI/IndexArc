@@ -34,6 +34,27 @@ jobs:
       - name: Dependency audit (high/critical gate)
         run: npm audit --audit-level=high
 
+  # The hosted image is the one artifact no other job builds. Nothing is
+  # pushed: this only proves the Dockerfile still produces an image.
+  docker:
+    name: Hosted image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image (no push)
+        run: docker build --tag indexarc:ci .
+      - name: The server starts and answers its health probe
+        run: |
+          docker run --detach --name indexarc-ci --env INDEXARC_ALLOW_BOOTSTRAP=0 indexarc:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' indexarc-ci 2>/dev/null || echo missing)
+            [ "$status" = "healthy" ] && exit 0
+            sleep 2
+          done
+          docker logs indexarc-ci
+          exit 1
+
   native:
     name: Rust vault-core (locked)
     runs-on: ubuntu-latest

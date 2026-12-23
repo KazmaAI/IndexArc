@@ -238,7 +238,9 @@ function peekSnapshotMeta(buf: Buffer): { created_at: string | null; encrypted: 
   };
 }
 
-function snapshotIsFullyEncrypted(snapshot: any, tmpDir = os.tmpdir()): boolean {
+// tmpDir is the vault's own tmp folder: the database image inside a snapshot
+// may hold plaintext rows and must not be written to the shared system temp.
+function snapshotIsFullyEncrypted(snapshot: any, tmpDir: string): boolean {
   const files = snapshot?.files || {};
   if (files.vault_db != null) {
     try {
@@ -839,7 +841,16 @@ export class VaultStore {
     ].map((f) => [f, this.readProtectedJson<any>(f, null)] as const);
 
     const oldKey = this.encryptionKey;
+    const epoch = this.lockEpoch;
     const newKey = await deriveKeyAsync(password, saltHex);
+    // A lock that landed during the derivation wins: installing the new key
+    // now would silently unlock the vault again.
+    if (this.lockEpoch !== epoch || !this.encryptionKey) {
+      try {
+        newKey.fill(0);
+      } catch {}
+      return;
+    }
     // Same salt, stronger KDF — the derived key is unrelated to the old one,
     // so every envelope is rewritten under it. All writes are STAGED and then
     // committed as one set (see commitStagedWrites): a crash part-way can no
@@ -963,6 +974,11 @@ export class VaultStore {
     } catch {}
     this.encryptionKey = null;
     this.encryptionSaltHex = null;
+    // The row-checksum key is derived from the vault key: it goes too.
+    try {
+      this._rowMacCache?.derived.fill(0);
+    } catch {}
+    this._rowMacCache = null;
     this.lockEpoch++;
     // Purge ALL decrypted caches — entries, settings (API keys), folders,
     // notes. A locked vault serves nothing from memory.
@@ -992,6 +1008,12 @@ export class VaultStore {
     this.encryptionSaltHex = salt;
     this.encryptionKdf = currentKdf();
     this.setupInProgress = true;
+    // Plaintext copies of the companion files, read up front. If any step
+    // below fails they are written back, so a failed setup leaves the vault
+    // exactly as it was instead of half encrypted under a key that the header
+    // cannot re-derive (or with a plaintext notes file that an encrypted
+    // vault refuses to read, which looked like every note had vanished).
+    const before: { scratch?: any[]; archive?: any[]; revs?: any; sessions?: any[] } = {};
     try {
       this.writeVault(vault);
       this.writeVectors(vectors);
@@ -1002,17 +1024,16 @@ export class VaultStore {
     }
 
     // Eagerly pull the companion files into the encrypted envelope (they were
-    // plaintext until this point).
-    try { this.saveScratchpad(this.getScratchpad(), { force: true }); } catch {}
-    try { this.saveScratchpadArchive(this.getScratchpadArchive()); } catch {}
-    try {
-      const revs = this.readProtectedJson<any>(this.paths.noteRevisionsFile, {
-        version: 1,
-        revisions: {},
-      });
-      this.writeProtectedJson(this.paths.noteRevisionsFile, revs);
-    } catch {}
-    try { this.writeSessions(this.listScanSessions()); } catch {}
+    // plaintext until this point). All four are read before any is written,
+    // and a failure in either half aborts the setup.
+    before.scratch = this.getScratchpad();
+    before.archive = this.getScratchpadArchive();
+    before.revs = this.readProtectedJson<any>(this.paths.noteRevisionsFile, { version: 1, revisions: {} });
+    before.sessions = this.listScanSessions();
+    this.saveScratchpad(before.scratch, { force: true });
+    this.saveScratchpadArchive(before.archive);
+    this.writeProtectedJson(this.paths.noteRevisionsFile, before.revs);
+    this.writeSessions(before.sessions);
     // The vault is now encrypted at rest — every PLAINTEXT copy that existed
     // a moment ago is a liability, but destroying the only recovery path in
     // the same operation that changes credentials is how a hostile or
@@ -1021,6 +1042,10 @@ export class VaultStore {
     // and delete them only after the new state is VERIFIED (successful
     // unlock ≥24h later). See clearPlaintextGrace / SECURITY.md.
     this.setEncryptionExpected(true);
+    } catch (e: any) {
+      this.rollbackFailedSetup(key, vault, vectors, before);
+      addLog("SECURITY", `Set password failed (${e?.message || e}) — the vault was left unencrypted.`);
+      throw new Error("Could not encrypt the vault. Nothing was changed; try again.");
     } finally {
       this.setupInProgress = false;
     }
@@ -1028,6 +1053,69 @@ export class VaultStore {
     // Synchronous (not debounced): the moment encryption turns on is the
     // moment a ciphertext snapshot must exist, before anything else happens.
     this.flushEmergencySnapshot();
+  }
+
+  /** Undo a setupPassword that failed part-way: back to plaintext, no key. */
+  private rollbackFailedSetup(
+    key: Buffer,
+    vault: VaultFile,
+    vectors: VectorsFile,
+    before: { scratch?: any[]; archive?: any[]; revs?: any; sessions?: any[] },
+  ): void {
+    const attempt = (fn: () => void) => {
+      try {
+        fn();
+      } catch (e: any) {
+        addLog("ERROR", `Set-password rollback step failed: ${e?.message || e}`);
+      }
+    };
+    // Same shape as an explicit remove-password: rows are opened while the
+    // key is still live (some may already be sealed, some still plaintext),
+    // then everything is written back without it.
+    let v2 = true;
+    let plainRows: (readonly [RecordTable, (readonly [RecordRow, unknown])[]])[] | null = null;
+    attempt(() => {
+      v2 = this.isV2();
+      if (v2 && this.db().exists()) {
+        plainRows = RECORD_TABLES.map((table) => [table, this.db().all(table).map((r) => [r, this.openRow(table, r, key, true)] as const)] as const);
+      }
+    });
+    if (this.encryptionKey === key) this.encryptionKey = null;
+    this.encryptionSaltHex = null;
+    this.encryptionKdf = null;
+    this._rowMacCache = null;
+    try {
+      key.fill(0);
+    } catch {}
+    attempt(() => atomicWrite(this.paths.vaultFile, JSON.stringify(v2 ? { version: 2, storage: STORAGE_V2, entries: [] } : vault, null, 2)));
+    this._encEnabledCache = null;
+    if (v2) {
+      const rows = plainRows as (readonly [RecordTable, (readonly [RecordRow, unknown])[]])[] | null;
+      if (rows) {
+        attempt(() => {
+          const db = this.db();
+          db.tx(() => {
+            for (const [table, list] of rows) {
+              db.replaceAll(table, list.map(([r, obj]) => this.sealRow(table, r.id, r.entry_id, obj, null)));
+            }
+            this.writeKeyState();
+          });
+        });
+      }
+    } else {
+      attempt(() => atomicWrite(this.paths.vectorsFile, JSON.stringify(vectors)));
+    }
+    attempt(() => this.recordIntegrity(this.paths.vaultFile));
+    const plain = (file: string, value: unknown) =>
+      attempt(() => {
+        atomicWrite(file, JSON.stringify(value, null, 2));
+        this.recordIntegrity(file);
+      });
+    if (before.scratch) plain(this.paths.scratchpadFile, { version: 2, tabs: before.scratch });
+    if (before.archive) plain(this.paths.scratchpadArchiveFile, { version: 1, tabs: before.archive });
+    if (before.revs) plain(this.paths.noteRevisionsFile, before.revs);
+    if (before.sessions) plain(this.paths.scanSessionsFile, { version: 1, sessions: before.sessions });
+    this.clearCache();
   }
 
   // ── Encryption grace period (ransom recoverability) ──────────────────────
@@ -1280,7 +1368,11 @@ export class VaultStore {
       this.touchEmergencySnapshot();
       return true;
     } catch (e: any) {
-      addLog("SECURITY", `Remove password failed (${e?.message || e}) — nothing was decrypted on disk.`);
+      // The verified key may already be installed (it is zeroized just
+      // below). Leaving it in place would keep the vault "unlocked" under an
+      // all-zero key and seal later writes with it — fail closed instead.
+      if (key && this.encryptionKey === key) this.lock();
+      addLog("SECURITY", `Remove password failed (${e?.message || e}).`);
       return false;
     } finally {
       this.setupInProgress = false;
@@ -1295,6 +1387,16 @@ export class VaultStore {
   // (INDEXARC_SETTINGS_KEY, provisioned by Electron safeStorage/DPAPI) so a
   // settings.json copied off this user profile yields nothing. Without the
   // key (dev/standalone), keys stay plaintext with a one-time warning.
+  /** Secret settings an environment variable may supply when the field is empty. */
+  private static ENV_SECRET_FALLBACKS: Record<string, string> = {
+    gemini_api_key: "GEMINI_API_KEY",
+    openai_api_key: "OPENAI_API_KEY",
+    groq_api_key: "GROQ_API_KEY",
+    openrouter_api_key: "OPENROUTER_API_KEY",
+    anthropic_api_key: "ANTHROPIC_API_KEY",
+    local_openai_api_key: "LOCAL_OPENAI_API_KEY",
+  };
+
   private static SECRET_SETTING_FIELDS = [
     "gemini_api_key",
     "openai_api_key",
@@ -1357,26 +1459,13 @@ export class VaultStore {
         (settings as unknown as Record<string, unknown>)[f] = this.unwrapSettingSecret(v);
       }
     }
-    if (!settings.gemini_api_key && process.env.GEMINI_API_KEY) {
-      settings.gemini_api_key = process.env.GEMINI_API_KEY;
-    }
-    if (!settings.openai_api_key && process.env.OPENAI_API_KEY) {
-      settings.openai_api_key = process.env.OPENAI_API_KEY;
-    }
-    if (!settings.groq_api_key && process.env.GROQ_API_KEY) {
-      settings.groq_api_key = process.env.GROQ_API_KEY;
-    }
-    if (!settings.openrouter_api_key && process.env.OPENROUTER_API_KEY) {
-      settings.openrouter_api_key = process.env.OPENROUTER_API_KEY;
-    }
-    if (!settings.anthropic_api_key && process.env.ANTHROPIC_API_KEY) {
-      settings.anthropic_api_key = process.env.ANTHROPIC_API_KEY;
-    }
-    // LOCAL_OPENAI_API_KEY lets the key live in .env instead of settings.json
-    // (same pattern as the cloud providers — secrets belong outside
-    // copyable config files).
-    if (!settings.local_openai_api_key && process.env.LOCAL_OPENAI_API_KEY) {
-      settings.local_openai_api_key = process.env.LOCAL_OPENAI_API_KEY;
+    // Empty key fields fall back to the environment, for this process only:
+    // the key then lives in .env, not in a copyable config file. saveSettings
+    // never writes a value that came from here.
+    for (const [f, envName] of Object.entries(VaultStore.ENV_SECRET_FALLBACKS)) {
+      const fromEnv = process.env[envName];
+      const bag = settings as unknown as Record<string, unknown>;
+      if (!bag[f] && fromEnv) bag[f] = fromEnv;
     }
     this._settingsCache = settings;
     return settings;
@@ -1403,6 +1492,13 @@ export class VaultStore {
       if (typeof blob === "string" && blob.startsWith("enc:v1:") && this.unwrapSettingSecret(blob) === "") {
         atRest[f] = blob;
       }
+    }
+    // A key that only exists in the environment stays there. Without this the
+    // first save of any setting copied it into settings.json, and from there
+    // into settings backups and emergency snapshots.
+    for (const f of Object.keys(VaultStore.ENV_SECRET_FALLBACKS)) {
+      if (Object.prototype.hasOwnProperty.call(partial, f)) continue;
+      if (!onDisk[f]) atRest[f] = "";
     }
     atomicWrite(this.paths.settingsFile, JSON.stringify(atRest, null, 2));
     // Re-baseline the integrity manifest — without this, every legitimate
@@ -1443,7 +1539,7 @@ export class VaultStore {
     return !header || header.storage === STORAGE_V2;
   }
 
-  private _rowMacCache: { key: Buffer; mac: (table: RecordTable, id: string, tag: Buffer) => Buffer } | null = null;
+  private _rowMacCache: { key: Buffer; derived: Buffer; mac: (table: RecordTable, id: string, tag: Buffer) => Buffer } | null = null;
 
   /** Keyed MAC for the row checksum (RecordDb "rowsum"); null without a key. */
   private rowMac(): ((table: RecordTable, id: string, tag: Buffer) => Buffer) | null {
@@ -1451,7 +1547,7 @@ export class VaultStore {
     if (!key) return null;
     if (this._rowMacCache?.key !== key) {
       const k = Buffer.from(crypto.hkdfSync("sha256", key, Buffer.alloc(0), "indexarc:rowsum:v1", 32));
-      this._rowMacCache = { key, mac: (table, id, tag) => crypto.createHmac("sha256", k).update(`${table} ${id} `).update(tag).digest() };
+      this._rowMacCache = { key, derived: k, mac: (table, id, tag) => crypto.createHmac("sha256", k).update(`${table} ${id} `).update(tag).digest() };
     }
     return this._rowMacCache.mac;
   }
@@ -2007,10 +2103,6 @@ export class VaultStore {
 
   allVectors(): VectorChunk[] {
     return this.readVectors().chunks;
-  }
-
-  getRoot() {
-    return this.paths.root;
   }
 
   // --- Vault-key encryption for scratchpad companion files ---
@@ -2612,6 +2704,12 @@ export class VaultStore {
     return updated;
   }
 
+  /** How many notes have stored revisions (bounds what one client can pile up). */
+  noteRevisionGroupCount(): number {
+    const raw = this.readProtectedJson<{ revisions: Record<string, any[]> }>(this.paths.noteRevisionsFile, { revisions: {} });
+    return Object.keys(raw.revisions || {}).length;
+  }
+
   clearNoteRevisions(tabId: string): void {
     const raw = this.readProtectedJson<{ revisions: Record<string, any[]> }>(this.paths.noteRevisionsFile, {
       revisions: {},
@@ -2683,11 +2781,18 @@ export class VaultStore {
    * logswarns but does not block the write (the .prev rollback is the
    * hard backstop inside writeProtectedJson/saveScratchpadArchive).
    */
+  private _lastArchiveGuardDigest = "";
+
   private guardArchiveWrite(): void {
     try {
       if (!fs.existsSync(this.paths.scratchpadArchiveFile)) return;
       const cur = fs.readFileSync(this.paths.scratchpadArchiveFile);
       if (cur.length === 0) return;
+      // One archive change calls this twice (the caller, then the write
+      // itself). The same bytes are guarded once.
+      const digest = crypto.createHash("sha256").update(cur).digest("hex");
+      if (digest === this._lastArchiveGuardDigest) return;
+      this._lastArchiveGuardDigest = digest;
       const stamp = new Date()
         .toISOString()
         .replace(/[:.]/g, "-")
@@ -2829,6 +2934,8 @@ export class VaultStore {
     const archive = this.getScratchpadArchive();
     const newArchive = archive.filter((t: any) => t.id !== tabId);
     this.saveScratchpadArchive(newArchive);
+    // A permanent delete must not leave the note's text in its revisions.
+    if (newArchive.length !== archive.length) this.clearNoteRevisions(tabId);
     return {
       success: true,
       archivedCount: newArchive.length,
@@ -2922,12 +3029,12 @@ export class VaultStore {
   private pruneBackups(keep: number) {
     try {
       const dir = this.paths.backupsDir;
-      const prune = (prefix: string, ext = ".json") => {
+      const prune = (prefix: string, ext = ".json", except = "") => {
         // Order by mtime, not filename sort — non-conforming filenames (e.g. a
         // hand-restored copy) must not decide which backups survive.
         const files = fs
           .readdirSync(dir)
-          .filter((f) => f.startsWith(prefix) && f.endsWith(ext))
+          .filter((f) => f.startsWith(prefix) && f.endsWith(ext) && !(except && f.startsWith(except)))
           .sort((a, b) => {
             try {
               return fs.statSync(path.join(dir, a)).mtimeMs - fs.statSync(path.join(dir, b)).mtimeMs;
@@ -2948,7 +3055,10 @@ export class VaultStore {
       prune("vault-db-", ".sqlite");
       prune("vectors-");
       prune("scratchpad-");
-      prune("notes-archive-");
+      // Guard copies share the "notes-archive-" prefix. Counted in the same
+      // pool they pushed the real archive backups out of the kept set.
+      prune("notes-archive-", ".json", "notes-archive-guard-");
+      prune("notes-archive-guard-");
       prune("note-revisions-");
       prune("settings-");
     } catch {}
@@ -2974,9 +3084,10 @@ export class VaultStore {
   // --- Watched folders (portable) ---
   listWatchedFolders(): WatchedFolder[] {
     if (this._foldersCache) return this._foldersCache;
-    const folders = readJson<{ folders: WatchedFolder[] }>(this.paths.watchedFoldersFile, {
-      folders: [],
-    }).folders;
+    // Strict read: a transient read error must surface, not be cached as
+    // "no folders" and then written back over the real list by the next save.
+    const raw = readJsonOrQuarantine<{ folders: WatchedFolder[] }>(this.paths.watchedFoldersFile, { folders: [] }, "watched_folders.json");
+    const folders = Array.isArray(raw?.folders) ? raw.folders : [];
     this._foldersCache = folders;
     return folders;
   }
@@ -3393,7 +3504,7 @@ export class VaultStore {
   restoreEmergencySnapshot(name: string): boolean {
     const snapshot = this.loadEmergencySnapshot(name);
     if (!snapshot) return false;
-    if (this.isLocked() && !snapshotIsFullyEncrypted(snapshot)) return false;
+    if (this.isLocked() && !snapshotIsFullyEncrypted(snapshot, this.paths.tmpDir)) return false;
     return this.applyEmergencySnapshot(snapshot);
   }
 
@@ -3401,7 +3512,7 @@ export class VaultStore {
    *  protected file inside it is an encrypted envelope. */
   emergencySnapshotIsEncrypted(name: string): boolean | null {
     const snapshot = this.loadEmergencySnapshot(name);
-    return snapshot ? snapshotIsFullyEncrypted(snapshot) : null;
+    return snapshot ? snapshotIsFullyEncrypted(snapshot, this.paths.tmpDir) : null;
   }
 
   private loadEmergencySnapshot(name: string): any | null {

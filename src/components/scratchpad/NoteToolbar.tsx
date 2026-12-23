@@ -90,14 +90,14 @@ export function NoteToolbar(p: NoteToolbarProps) {
     <div className="editor-note-actions">
       {p.appPicker}
       <span className="text-xs" style={{ color: "var(--emerald)" }}>{b.save ? t("scratchpad_saving") : t("scratchpad_kept")}</span>
-      <button type="button" className={quiet} onClick={onSave} disabled={b.save} title={saveLabel}>
+      <button type="button" className={quiet} onClick={onSave} disabled={b.save} title={saveLabel} aria-label={saveLabel}>
         {b.save ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : p.noteApp || p.hasSecret ? <KeyRound className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
         <span className="max-w-[10rem] truncate">{saveLabel}</span>
       </button>
       {p.copyBlocksSlot}
       <Tooltip.Root>
         <Tooltip.Trigger asChild>
-          <button type="button" className={quiet} onClick={() => { p.onCopy(); copyMark.mark(); }} disabled={!p.hasText} title={t("notes_copy_all_title")}>
+          <button type="button" className={quiet} onClick={() => { p.onCopy(); copyMark.mark(); }} disabled={!p.hasText} title={t("notes_copy_all_title")} aria-label={t("notes_copy_all_title")}>
             {copied ? <Check className="w-3.5 h-3.5" strokeWidth={1.75} /> : <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />}
             {copied ? t("scratchpad_copied") : t("notes_copy_all")}
           </button>

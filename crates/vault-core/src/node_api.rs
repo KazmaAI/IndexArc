@@ -1,7 +1,9 @@
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
+use rand::RngCore;
+use zeroize::Zeroize;
 
-const SALT: &[u8] = b"indexarc-napi-v1";
+const SALT_LEN: usize = 16;
 
 fn encode_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
@@ -40,19 +42,46 @@ fn hex_value(byte: u8) -> Result<u8> {
 
 #[napi]
 pub fn version() -> &'static str {
-    "0.1.0"
+    env!("CARGO_PKG_VERSION")
+}
+
+/// Seal `text` under a key derived from `password`.
+/// Output (hex): 16-byte random salt, then the XChaCha20-Poly1305 blob.
+/// The salt is per blob, so equal passwords do not produce equal keys.
+#[napi]
+pub fn seal_text(mut password: String, aad: String, text: String) -> String {
+    let mut salt = [0u8; SALT_LEN];
+    rand::thread_rng().fill_bytes(&mut salt);
+    let mut key = crate::derive_key(&password, &salt);
+    password.zeroize();
+    let mut out = salt.to_vec();
+    out.extend(crate::seal(&key, text.as_bytes(), aad.as_bytes()));
+    key.zeroize();
+    encode_hex(&out)
 }
 
 #[napi]
-pub fn seal_text(password: String, aad: String, text: String) -> String {
-    let key = crate::derive_key(&password, SALT);
-    encode_hex(&crate::seal(&key, text.as_bytes(), aad.as_bytes()))
-}
-
-#[napi]
-pub fn open_text(password: String, aad: String, blob: String) -> Result<String> {
-    let key = crate::derive_key(&password, SALT);
-    let raw = decode_hex(&blob)?;
-    let plain = crate::open(&key, &raw, aad.as_bytes()).map_err(|_| Error::from_reason("open failed"))?;
-    String::from_utf8(plain).map_err(|err| Error::from_reason(err.to_string()))
+pub fn open_text(mut password: String, aad: String, blob: String) -> Result<String> {
+    let raw = match decode_hex(&blob) {
+        Ok(raw) if raw.len() > SALT_LEN => raw,
+        Ok(_) => {
+            password.zeroize();
+            return Err(Error::from_reason("open failed"));
+        }
+        Err(err) => {
+            password.zeroize();
+            return Err(err);
+        }
+    };
+    let mut key = crate::derive_key(&password, &raw[..SALT_LEN]);
+    password.zeroize();
+    let opened = crate::open(&key, &raw[SALT_LEN..], aad.as_bytes());
+    key.zeroize();
+    let plain = opened.map_err(|_| Error::from_reason("open failed"))?;
+    String::from_utf8(plain).map_err(|err| {
+        // The rejected bytes are the plaintext: wipe them, report no detail.
+        let mut bytes = err.into_bytes();
+        bytes.zeroize();
+        Error::from_reason("open failed")
+    })
 }

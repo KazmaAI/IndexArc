@@ -5,6 +5,48 @@ export function isDefaultNoteTitle(title: string | undefined): boolean {
   return /^Scratch( \d+)?$/.test(title || "");
 }
 
+/** A note nobody has typed in or named: default title, no text. */
+export function isBlankDefaultNote(tab: ScratchTab): boolean {
+  if (tab.title_custom || !isDefaultNoteTitle(tab.title)) return false;
+  return !hasVisibleText(tab.content || "");
+}
+
+/**
+ * True when the HTML holds any character outside tags, apart from white space
+ * and `&nbsp;`. This is an emptiness test, not a sanitizer: nothing it reads
+ * is rendered. One pass, no regular expression.
+ */
+function hasVisibleText(html: string): boolean {
+  let i = 0;
+  while (i < html.length) {
+    const ch = html[i];
+    if (ch === "<") {
+      const close = html.indexOf(">", i + 1);
+      if (close === -1) return true; // an unclosed "<" is text
+      i = close + 1;
+    } else if (html.startsWith("&nbsp;", i)) {
+      i += 6;
+    } else if (ch.trim() === "") {
+      i += 1;
+    } else {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The editor needs one tab to show before the server answers, so each mount
+ * starts on a fresh blank placeholder. Once the server has real notes, that
+ * placeholder must not be merged in as a "tab created during the load" — it
+ * was saved as a new empty note on every visit. A placeholder the user typed
+ * in or renamed is real work and is kept.
+ */
+export function dropUntouchedPlaceholders(local: ScratchTab[], placeholderIds: Iterable<string>): ScratchTab[] {
+  const ids = new Set(placeholderIds);
+  return local.filter((t) => !(ids.has(t.id) && isBlankDefaultNote(t)));
+}
+
 /**
  * Server load must not throw away a name or a paragraph that exists only in
  * this window. Held tabs are unsaved edits (a conflict, a locked-out save,

@@ -19,6 +19,8 @@ import { sseRoutes } from "./routes/sse.js";
 import { sendSSE } from "./routes/sse.js";
 import type { RouteContext } from "./routes/types.js";
 import { validateBody } from "./request-body.js";
+import { guardAsyncHandlers } from "./asyncWrap.js";
+import { addLog } from "./logs.js";
 import { BODIES } from "./routes/bodies.js";
 import { isHosted, validateHostedStartup } from "./hosted.js";
 
@@ -185,6 +187,7 @@ export function createApp({ paths, store, audit, watchers }: CreateAppDeps): { a
       sendSSE("entries-changed", { action: "analyze" });
       res.json(result);
     } catch (e: any) {
+      addLog("ERROR", `POST /api/analyze → ${e?.message || e}`);
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -212,6 +215,9 @@ export function createApp({ paths, store, audit, watchers }: CreateAppDeps): { a
 
   // --- SSE (Server-Sent Events for real-time updates) ---
   app.use("/api", sseRoutes(ctx));
+
+  // Every async handler above forwards a rejection to the JSON error handler.
+  guardAsyncHandlers(app);
 
   return { app, ctx };
 }

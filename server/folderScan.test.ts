@@ -380,3 +380,41 @@ describe("parseDocument — isolated worker", () => {
     if (!r.ok) expect(r.reason).toMatch(/memory limit/);
   }, 90_000);
 });
+
+describe("folder watcher — follows the open review session", () => {
+  it("merges into the session that is open now when its own session was closed", async () => {
+    const { VaultStore } = await import("./store.js");
+    const { ensurePortableLayout } = await import("./paths.js");
+    const { FolderWatcherManager } = await import("./services/folderWatcher.js");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-watchfollow-"));
+    try {
+      const paths = ensurePortableLayout(root);
+      const store = new VaultStore(paths);
+      const dir = path.join(root, "watched");
+      fs.mkdirSync(dir);
+      const file = path.join(dir, "c.env");
+      fs.writeFileSync(file, "GAMMA_TOKEN=ghp_cccccccccccccccccccccccccccccccccccc\n");
+      const session = (id: string, status: "review" | "applied", at: string) => ({
+        id, folder_path: dir, created_at: at, updated_at: at, status, watching: true,
+        summary: {
+          folder_path: dir, files_found: 0, files_processed: 0, files_skipped: 0,
+          candidates_total: 0, candidates_ready: 0, candidates_needs_review: 0,
+          candidates_discarded: 0, provider_used: "heuristic", duration_ms: 0,
+        } as any,
+        processed_files: [], skipped_files: [], candidates: [], brief: "",
+      });
+      store.saveScanSession(session("old", "applied", "2026-01-01T00:00:00.000Z") as any);
+      store.saveScanSession(session("open", "review", "2026-01-02T00:00:00.000Z") as any);
+      const mgr = new FolderWatcherManager(store, () => store.getSettings());
+      const handle = { watcher: { close() {} }, folderId: "f1", folderPath: dir, sessionId: "old", debounce: new Map() };
+      (mgr as any).handles.set("f1", handle);
+      (mgr as any).queueFile("f1", file);
+      for (let i = 0; i < 40 && !store.getScanSession("open")!.candidates.length; i++) await new Promise((r) => setTimeout(r, 100));
+      expect(handle.sessionId).toBe("open");
+      expect(store.getScanSession("open")!.candidates.map((c) => c.value)).toContain("ghp_cccccccccccccccccccccccccccccccccccc");
+      mgr.stopAll();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

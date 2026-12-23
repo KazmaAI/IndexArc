@@ -32,6 +32,15 @@ describe("IPC sender trust", () => {
     expect(isAppUrl(u, PORT)).toBe(ok);
   });
 
+  it.each([0, "", "0", Number.NaN, -1])("with no TCP listener (port %s) only indexarc://app is the app", (port) => {
+    expect(isAppUrl("indexarc://app/", port)).toBe(true);
+    expect(isAppUrl("http://localhost:3000/", port)).toBe(false);
+    expect(isAppUrl("http://127.0.0.1/", port)).toBe(false);
+    expect(isAppUrl("http://127.0.0.1:0/", port)).toBe(false);
+    const { win, webContents, mainFrame } = windowWith("http://localhost:3000/");
+    expect(isTrustedSender({ sender: webContents, senderFrame: mainFrame }, win, port)).toBe(false);
+  });
+
   it("trusts the main window's top frame on the app URL", () => {
     const { win, webContents, mainFrame } = windowWith();
     expect(isTrustedSender({ sender: webContents, senderFrame: mainFrame }, win, PORT)).toBe(true);

@@ -54,6 +54,14 @@ Commit messages follow the convention in
   verify the update signature install it; others link to the release page.
 
 ### Changed
+- Spellcheck no longer underlines your own application names, key names, labels and note titles.
+- The command palette, backlinks and document header are translated; palette results are announced
+  as a list to screen readers and scratchpad icon buttons have names.
+- The packaged smoke test also proves that a modified shipped file is refused.
+- `npm run lint` fails on unused locals. Libraries that are bundled at build time moved to
+  `devDependencies`, so they are no longer copied into the packaged app.
+- The hosted image is built with the pinned Rust toolchain, answers an HTTP health probe, and keeps
+  application code read-only for the runtime user.
 - Scratchpad toolbar is one tidy row: the note's application, save, Copy all and Detect stay visible;
   Proofread, Rephrase (with its style), Format paragraphs and Predictions are under "AI", and
   History, Compare, Rescue and Clear are under "⋯".
@@ -66,6 +74,32 @@ Commit messages follow the convention in
   translated.
 
 ### Fixed
+- A request could hang forever when a server route threw; it now gets an error.
+- Restoring a file backup in the Files window was undone by the next save.
+- "Enable disk editing" did not take effect in the rich Markdown view until something else changed.
+- Long notes were spellchecked only up to their first 120 distinct words.
+- Accepting a text suggestion could double or drop a space.
+- Folder watchers stopped adding changes once their review session was applied or discarded.
+- Guard copies of the notes archive could push real archive backups out of the kept set.
+- A start-up failure closed the app silently, or left it running with no window.
+- Quitting twice in a row could cut the final save short; a copied secret could outlive the app on
+  the clipboard.
+- The update installer could start before unsaved notes were written.
+- `indexarc` could exit 0 with no output when the app closed the connection early, and `status`
+  reported any answering server as a working IndexArc.
+- The note status bar used the singular Arabic form for every count.
+- The public LanguageTool option had no effect in the desktop app.
+- A failed "remove password" could leave the vault working under an all-zero key.
+- Opening the Scratchpad no longer saves a new empty "Scratch 1" note each time.
+- Locking no longer makes every note re-post in a loop, and the next save keeps its conflict check.
+- Deleting or archiving a note right after typing could bring it back.
+- Following a link to an archived note showed a blank editor that dropped typing.
+- "Today's Daily Note" from another page could create a duplicate note.
+- Requests kept failing with 401 after the server token changed, until a reload.
+- A CLI client that disconnected mid-request restarted the server.
+- Permanently deleting an archived note kept its revision history.
+- `npm start` failed with "bad option: --env".
+- The first window waited for Ollama to answer.
 - Terminal windows no longer flash up while the app runs: starting Ollama, the spelling server
   and the Ollama installer now run with their console windows hidden. A test fails if any new
   background process is started without that.
@@ -74,6 +108,23 @@ Commit messages follow the convention in
 - A dev or test launch could repoint the installed app's data folder.
 
 ### Security
+- The Files window can only read files chosen in a file dialog, passed on the command line, or
+  confirmed in a native prompt; writing and backup history need the same grant.
+- Words from a protected note, or sent while the vault is locked, are never sent to the public
+  LanguageTool service.
+- The app no longer lets Chromium download spelling dictionaries from the network.
+- A failed "set password" leaves the vault exactly as it was instead of half encrypted.
+- The CLI refuses to send its token over plain http to another machine (`INDEXARC_ALLOW_HTTP=1`
+  overrides).
+- A Windows release with no signing service configured fails unless `ALLOW_UNSIGNED_RELEASE` is set.
+- Search-index metadata no longer stores the first 12 characters of each secret.
+- The desktop window no longer treats `http://localhost:<port>` as the app. The embedded server
+  has no TCP listener, so only `indexarc://app` may reach the preload bridge.
+- `languagetool.jar` is no longer picked up from the folder the app was started in.
+- API keys supplied through environment variables are not written into `settings.json`.
+- The CLI audit line records an entry id prefix instead of the secret's name.
+- `indexarc env` quotes values so that sourcing the output cannot run a command.
+- The palette's "Copy Secret" copies only when the query names exactly one secret.
 - New `docs/KEY-LIFECYCLE.md`: every key and secret, how it is created, stored, rotated and
   destroyed.
 - Electron: no window can attach a `<webview>`, open a new window or leave the app, and the quit

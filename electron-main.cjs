@@ -6,12 +6,11 @@ protocol.registerSchemesAsPrivileged([
 const { spawn } = require("child_process");
 const { childEnv } = require("./shared/child-env.cjs");
 const path = require("path");
-const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const crypto = require("crypto");
 const os = require("os");
-const { execSync, execFileSync } = require("child_process");
+const { execFileSync } = require("child_process");
 
 // Absolute System32 paths: a hijacked PATH must never decide which reg.exe,
 // where.exe or powershell.exe runs (Sonar S4036).
@@ -28,7 +27,6 @@ const POWERSHELL_EXE = path.join(SYSTEM32, "WindowsPowerShell", "v1.0", "powersh
 const {
   isArabicToken,
   isLatinToken,
-  stripArabicDiacritics,
   checkArabicWord,
   suggestArabicWord,
   checkEnglishWord,
@@ -46,7 +44,6 @@ const {
 let arSpell = null; // ArabicSpellEngine
 /** @type {ReturnType<typeof loadEnglishEngine>} */
 let enSpell = null; // EnglishSpellEngine (SymSpell)
-let ltService = null; // LanguageTool
 
 function getUserDictPath() {
   try {
@@ -154,7 +151,6 @@ process.on("unhandledRejection", (e) => logCrash("unhandledRejection", e));
 // env only — never this process's env, which Ollama/LanguageTool inherit.
 /** @type {import("electron").UtilityProcess | null} */
 let serverProcess = null;
-let backendPort = 0; // reported by the server once it is listening
 let backendReady = false;
 let captureShortcutReady = false;
 /** @type {Map<number, { resolve: (value: any) => void, timer: NodeJS.Timeout }>} */
@@ -317,7 +313,35 @@ function isWritableDir(dir) {
 // already holds data (or can hold it). The registry/AppData marker is only a
 // SECONDARY safety net for the installed build, used when the exe folder can't
 // be the home (e.g. installed into Program Files under a read-only location).
+/**
+ * A startup failure the user must see: say so, then exit. Quitting silently
+ * (or staying alive headless) looked like the app simply refusing to open.
+ * @param {string} message
+ * @param {any} error
+ */
+function fatalStartup(message, error) {
+  logCrash("startup", error);
+  try {
+    dialog.showErrorBox(
+      "IndexArc — could not start",
+      `${message}\n\nYour data on disk is untouched. Details: ${path.join(os.tmpdir(), "indexarc-crash.log")}`
+    );
+  } catch {}
+  app.exit(1);
+}
+
+/** @type {string | null} */
+let portableRootCache = null;
+
+// Resolved once per run. Each resolution in a packaged build spawns reg.exe
+// and rewrites the marker file, and this is called on every document read,
+// write and context menu.
 function getPortableRoot() {
+  if (portableRootCache === null) portableRootCache = resolvePortableRoot();
+  return portableRootCache;
+}
+
+function resolvePortableRoot() {
   // 1) Explicit override always wins (dev, tests, power users). It applies
   //    to this launch only: it is NOT saved to the registry/marker, or one
   //    test or dev run would silently repoint the installed app at a
@@ -434,7 +458,8 @@ function createTray() {
     {
       label: "Exit",
       click: () => {
-        isQuiting = true;
+        // isQuiting is set by the quit flush once it has finished. Setting
+        // it here made a server crash during the flush look intentional.
         app.quit();
       },
     },
@@ -472,11 +497,31 @@ function findOllamaPath() {
  */
 function downloadFile(url, dest, maxBytes = 2 * 1024 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
+    let hops = 0;
     /** @param {string} u */
-    const request = (u) =>
+    const request = (u) => {
+      // https.get throws synchronously for a non-https URL; inside a response
+      // callback that left this promise pending forever. Check first, and
+      // bound the redirect chain.
+      let next;
+      try {
+        next = new URL(u, url);
+      } catch {
+        reject(new Error("Download failed: bad redirect"));
+        return;
+      }
+      if (next.protocol !== "https:") {
+        reject(new Error("Download failed: redirect left https"));
+        return;
+      }
+      if (++hops > 6) {
+        reject(new Error("Download failed: too many redirects"));
+        return;
+      }
       https
-        .get(u, (res) => {
+        .get(next.href, (res) => {
           if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            res.resume();
             return request(res.headers.location);
           }
           if (!res.statusCode || res.statusCode !== 200) {
@@ -495,14 +540,20 @@ function downloadFile(url, dest, maxBytes = 2 * 1024 * 1024 * 1024) {
             if (received > maxBytes) {
               reject(new Error(`Download exceeded size cap (${maxBytes} bytes)`));
               res.destroy();
+              file.destroy();
             }
           });
           const file = fs.createWriteStream(dest);
           res.pipe(file);
           file.on("finish", () => file.close(() => resolve(undefined)));
+          file.on("error", (e) => {
+            res.destroy();
+            reject(e);
+          });
           res.on("error", reject);
         })
         .on("error", reject);
+    };
     request(url);
   });
 }
@@ -592,7 +643,10 @@ async function installOllama() {
 const ipcTrust = require("./shared/ipc-trust.cjs");
 /** @param {string} url */
 function isAppUrl(url) {
-  return ipcTrust.isAppUrl(url, backendPort || PORT);
+  // Port 0: the desktop server has no TCP listener, so no http origin is the
+  // app. Trusting the default port here would trust whatever else happens
+  // to serve http://localhost:<PORT>.
+  return ipcTrust.isAppUrl(url, 0);
 }
 
 /** @param {import("electron").IpcMainInvokeEvent | import("electron").IpcMainEvent} e */
@@ -601,7 +655,7 @@ function isTrustedSender(e) {
   const windows = [];
   if (mainWindow) windows.push(mainWindow);
   if (docWindow) windows.push(docWindow);
-  return ipcTrust.isTrustedSender(e, windows, backendPort || PORT);
+  return ipcTrust.isTrustedSender(e, windows, 0);
 }
 
 // Defaults for EVERY webContents, including any created later: no <webview>
@@ -658,20 +712,28 @@ handleTrusted("install-ollama", async () => {
   return await installOllama();
 });
 
-handleTrusted("open-external", async (_e, url) => {
+/**
+ * The one way a link leaves the app: web and mail links only, no embedded
+ * credentials, bounded length, and the OS gets the parsed URL, never the raw
+ * string. Used by the open-external IPC and by window.open / target=_blank.
+ * @param {unknown} url
+ * @returns {Promise<boolean>}
+ */
+async function safeOpenExternal(url) {
   try {
     if (typeof url !== "string" || url.length > 2048) return false;
     const parsed = new URL(url);
     const allowedSchemes = ["http:", "https:", "mailto:"];
     if (!allowedSchemes.includes(parsed.protocol)) return false;
     if (parsed.username || parsed.password) return false;
-    // Hand the OS the parsed, normalized URL, never the raw IPC string.
     await shell.openExternal(parsed.href);
     return true;
   } catch {
     return false;
   }
-});
+}
+
+handleTrusted("open-external", (_e, url) => safeOpenExternal(url));
 
 // The shell mints the pairing token and hands it to the server process
 // (server/auth.ts). The renderer fetches it once through this bridge and
@@ -688,6 +750,22 @@ handleTrusted("get-api-token", () => apiToken);
 // newer copy by the user is never clobbered.
 /** @type {NodeJS.Timeout | null} */
 let clipboardClearTimer = null;
+/** The secret a pending timed clear is waiting to remove, if any. */
+let clipboardPendingText = "";
+
+/** On quit the timer dies with the app: clear a still-pending secret now. */
+async function clearPendingClipboard() {
+  if (!clipboardClearTimer) return;
+  clearTimeout(clipboardClearTimer);
+  clipboardClearTimer = null;
+  const text = clipboardPendingText;
+  clipboardPendingText = "";
+  try {
+    const current = await Promise.resolve(clipboard.readText());
+    if (current === text) clipboard.clear();
+  } catch {}
+}
+
 handleTrusted("copy-text", async (_e, text, clearAfterMs, html) => {
   if (typeof text !== "string" || text.length === 0 || text.length > 1024 * 1024) return false;
   try {
@@ -701,10 +779,13 @@ handleTrusted("copy-text", async (_e, text, clearAfterMs, html) => {
     }
     if (clipboardClearTimer) clearTimeout(clipboardClearTimer);
     clipboardClearTimer = null;
+    clipboardPendingText = "";
     const delay = Number(clearAfterMs);
     if (Number.isFinite(delay) && delay > 0) {
+      clipboardPendingText = text;
       clipboardClearTimer = setTimeout(() => {
         clipboardClearTimer = null;
+        clipboardPendingText = "";
         // Clear only if the clipboard still holds what we put there.
         Promise.resolve(clipboard.readText())
           .then((current) => {
@@ -727,6 +808,8 @@ require("./shared/updater.cjs").registerUpdater({
   send: (channel, payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
   },
+  // Notes and open documents reach the disk before the installer starts.
+  beforeInstall: () => requestRendererFlush(3000).then(() => requestDocsFlush(3000)),
 });
 
 // Check a batch of words (English and/or Arabic, mixed-language notes are
@@ -1032,7 +1115,7 @@ async function verifyAndLoad(window, docs) {
     }
   } catch (error) {
     console.error("[backend] identity check failed:", error);
-    app.quit();
+    fatalStartup("The vault server did not answer, so the window could not be opened.", error);
     return;
   }
   const target = docs ? "indexarc://app/?surface=docs" : "indexarc://app/";
@@ -1116,7 +1199,7 @@ function spawnBackend(preferredPort) {
         captureShortcutReady = true;
         const accelerator = process.env.INDEXARC_CAPTURE_SHORTCUT || "CommandOrControl+Alt+Shift+I";
         try {
-          globalShortcut.register(accelerator, () => {
+          const registered = globalShortcut.register(accelerator, () => {
             void Promise.resolve(clipboard.readText()).then((text) => {
               if (!text.trim()) return;
               const body = Buffer.from(JSON.stringify({ text }));
@@ -1126,6 +1209,8 @@ function spawnBackend(preferredPort) {
               }, body).catch(() => {});
             });
           });
+          // false = another application already owns this key combination.
+          if (!registered) console.warn(`[capture] shortcut ${accelerator} is taken by another application; quick capture is off.`);
         } catch (err) {
           console.error("[capture] shortcut failed", err);
         }
@@ -1135,45 +1220,22 @@ function spawnBackend(preferredPort) {
       }
       return;
     }
-    if (msg.type === "listening" && Number.isInteger(msg.port)) {
-      const restarted = backendPort !== 0;
-      backendPort = msg.port;
-      console.log(`[backend] vault server listening on ${backendPort} (pid ${child.pid})`);
-      if (!captureShortcutReady) {
-        captureShortcutReady = true;
-        const accelerator = process.env.INDEXARC_CAPTURE_SHORTCUT || "CommandOrControl+Alt+Shift+I";
-        try {
-          globalShortcut.register(accelerator, () => {
-            void Promise.resolve(clipboard.readText()).then((text) => {
-            if (!text.trim() || !backendPort) return;
-            const body = JSON.stringify({ text });
-            const req = http.request({
-              hostname: "127.0.0.1",
-              port: backendPort,
-              path: "/api/cli/capture",
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Content-Length": Buffer.byteLength(body),
-                "x-indexarc-token": apiToken,
-              },
-            });
-            req.on("error", () => {});
-            req.end(body);
-            });
-          });
-        } catch (err) {
-          console.error("[capture] shortcut failed", err);
-        }
-      }
-      // After a crash restart, reload the window from the new instance.
-      if (restarted && mainWindow && !mainWindow.isDestroyed()) {
-        void verifyAndLoad(mainWindow, false);
-      }
-    }
   });
 
   child.on("exit", (code) => {
+    // Requests still waiting on this process will never be answered by it.
+    // Fail them now instead of leaving each renderer fetch hanging for 60 s.
+    for (const [id, waiter] of httpWaiters) {
+      httpWaiters.delete(id);
+      clearTimeout(waiter.timer);
+      try {
+        waiter.resolve({
+          status: 503,
+          headers: { "content-type": "application/json" },
+          body: Buffer.from(JSON.stringify({ error: "The vault server restarted. Try again." })).toString("base64"),
+        });
+      } catch {}
+    }
     if (serverProcess === child) serverProcess = null;
   backendReady = false;
     if (backendStopping || isQuiting) return;
@@ -1187,13 +1249,13 @@ function spawnBackend(preferredPort) {
       try {
         dialog.showErrorBox(
           "IndexArc — vault server stopped",
-          "The vault server stopped unexpectedly several times in a row. The application will close. Your data on disk is untouched; details are in logs/crash.log."
+          "The vault server stopped unexpectedly several times in a row. The application will close. Your data on disk is untouched; details are in " + path.join(os.tmpdir(), "indexarc-crash.log") + "."
         );
       } catch {}
       app.exit(1);
       return;
     }
-    spawnBackend(backendPort || PORT);
+    spawnBackend(PORT);
   });
 }
 
@@ -1239,7 +1301,7 @@ function waitForServerPort(window, attempts = 0) {
   }
   if (attempts > 300) {
     console.error("Backend never reported its listening port.");
-    app.quit();
+    fatalStartup("The vault server did not start in time.", new Error("backend never became ready"));
     return;
   }
   setTimeout(() => waitForServerPort(window, attempts + 1), 100);
@@ -1247,54 +1309,6 @@ function waitForServerPort(window, attempts = 0) {
 
 function expectedServerId() {
   return crypto.createHash("sha256").update(apiToken).digest("hex").slice(0, 16);
-}
-
-/**
- * @param {string} url
- * @param {import("electron").BrowserWindow} window
- * @param {number} [attempts]
- */
-function pollServerAndLoad(url, window, attempts = 0) {
-  if (attempts > 120) {
-    console.error("Server failed to start.");
-    app.quit();
-    return;
-  }
-  http
-    .get(`${url}/api/ping`, (res) => {
-      if (res.statusCode === 200) {
-        let body = "";
-        res.on("data", (c) => (body += c));
-        res.on("end", () => {
-          // Identity check: a bare 200 proves nothing — whatever squatted
-          // the port could have answered. Only load content from a server
-          // that proves it holds OUR per-process token.
-          let serverId = null;
-          try {
-            serverId = JSON.parse(body).server_id;
-          } catch {}
-          const expected = expectedServerId();
-          if (!expected || serverId !== expected) {
-            console.error(`[security] Server identity mismatch on ${url} — refusing to load window content.`);
-            dialog.showErrorBox(
-              "IndexArc — server verification failed",
-              "The local vault server could not be verified (another application may be interfering with local ports). The application will close."
-            );
-            app.quit();
-            return;
-          }
-          window.loadURL(url);
-          if (!app.isPackaged) {
-            window.webContents.openDevTools({ mode: "detach" });
-          }
-        });
-      } else {
-        setTimeout(() => pollServerAndLoad(url, window, attempts + 1), 400);
-      }
-    })
-    .on("error", () => {
-      setTimeout(() => pollServerAndLoad(url, window, attempts + 1), 400);
-    });
 }
 
 function createWindow() {
@@ -1346,17 +1360,19 @@ function createWindow() {
   // instead of spawning a new Electron window. Same parsed-URL scheme
   // allowlist as the open-external IPC — no regex shortcuts.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    try {
-      const parsed = new URL(url);
-      if (["http:", "https:", "mailto:"].includes(parsed.protocol)) {
-        shell.openExternal(url);
-      }
-    } catch {}
+    void safeOpenExternal(url);
     return { action: "deny" };
   });
 
   try {
     const ses = mainWindow.webContents.session;
+    // Chromium fetches Hunspell dictionaries from a Google CDN on first use
+    // (Windows and Linux). This app makes no network request the user did
+    // not ask for, so the download is pointed at a closed loopback port. The
+    // app's own spelling engines do the checking either way.
+    try {
+      ses.setSpellCheckerDictionaryDownloadURL("https://127.0.0.1:9/");
+    } catch {}
     const available = ses.availableSpellCheckerLanguages || [];
     // Prefer English + Arabic; fall back to whatever Chromium actually ships.
     // Note: Chromium's Hunspell spellchecker may not include Arabic on all
@@ -1370,7 +1386,10 @@ function createWindow() {
   }
 
   // Right-click spelling suggestions + standard edit actions
-  mainWindow.webContents.on("context-menu", async (_event, params) => {
+  // `win` is this window for the life of the handler: after an await the
+  // module-level mainWindow may be null (closed) or a different window.
+  const win = mainWindow;
+  win.webContents.on("context-menu", async (_event, params) => {
     const menu = new Menu();
 
     // English (and other Chromium-supported languages): native suggestions.
@@ -1378,7 +1397,7 @@ function createWindow() {
       menu.append(
         new MenuItem({
           label: suggestion,
-          click: () => /** @type {Win} */ (mainWindow).webContents.replaceMisspelling(suggestion),
+          click: () => { if (!win.isDestroyed()) win.webContents.replaceMisspelling(suggestion); },
         })
       );
     }
@@ -1395,7 +1414,7 @@ function createWindow() {
           label: `Add "${params.misspelledWord}" to dictionary`,
           click: () => {
             try {
-              /** @type {Win} */ (mainWindow).webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord);
+              if (!win.isDestroyed()) win.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord);
               addCustomWord(params.misspelledWord, getUserDictPath(), arSpell, enSpell);
             } catch (_) {}
           },
@@ -1430,7 +1449,7 @@ function createWindow() {
             menu.append(
               new MenuItem({
                 label: s,
-                click: () => /** @type {Win} */ (mainWindow).webContents.replace(s),
+                click: () => { if (!win.isDestroyed()) win.webContents.replace(s); },
               })
             );
           }
@@ -1444,7 +1463,7 @@ function createWindow() {
             click: () => {
               try {
                 addCustomWord(word, getUserDictPath(), arSpell, enSpell);
-                /** @type {Win} */ (mainWindow).webContents.session.addWordToSpellCheckerDictionary(word);
+                if (!win.isDestroyed()) win.webContents.session.addWordToSpellCheckerDictionary(word);
               } catch (_) {}
             },
           })
@@ -1472,7 +1491,8 @@ function createWindow() {
 
     // Open where the user right-clicked, not where the cursor is now: the
     // spellcheck lookups above are async and the mouse may have moved.
-    menu.popup({ window: /** @type {Win} */ (mainWindow), x: params.x, y: params.y });
+    if (win.isDestroyed()) return;
+    menu.popup({ window: win, x: params.x, y: params.y });
   });
 
   mainWindow.webContents.on("console-message", (_event, level, message, line, sourceId) => {
@@ -1496,7 +1516,10 @@ function createWindow() {
   mainWindow.on("close", (e) => {
     if (!isQuiting) {
       e.preventDefault();
-      /** @type {Win} */ (mainWindow).hide();
+      // Close hides to the tray. With no tray (it failed to create) a hidden
+      // window could never be reached again, so closing quits instead.
+      if (tray) /** @type {Win} */ (mainWindow).hide();
+      else app.quit();
       return;
     }
   });
@@ -1517,7 +1540,9 @@ handleTrusted("docs-pick-save-md", async (_e, defaultName) => {
   const result = parent
     ? await dialog.showSaveDialog(parent, options)
     : await dialog.showSaveDialog(options);
-  return result.canceled ? null : result.filePath || null;
+  if (result.canceled || !result.filePath) return null;
+  docGrants().grant(result.filePath);
+  return result.filePath;
 });
 
 handleTrusted("docs-pick", async () => {
@@ -1535,7 +1560,9 @@ handleTrusted("docs-pick", async () => {
       title: "Open a text file",
       properties: ["openFile", "multiSelections"],
     });
-  return result.canceled ? [] : result.filePaths;
+  if (result.canceled) return [];
+  docGrants().grant(result.filePaths);
+  return result.filePaths;
 });
 
 handleTrusted("select-folder", async () => {
@@ -1549,6 +1576,77 @@ handleTrusted("select-folder", async () => {
 
 const docFiles = require("./shared/doc-files.cjs");
 const fileAssoc = require("./shared/file-assoc.cjs");
+
+// Files the document window may touch: only ones the user chose through a
+// native dialog, the command line, or a native confirmation. The list is
+// kept encrypted with the OS-bound key (it is metadata about the user's disk).
+/** @type {ReturnType<typeof import("./shared/doc-grants.cjs").createDocGrants> | null} */
+let docGrantsStore = null;
+function docGrants() {
+  if (!docGrantsStore) {
+    let file = null;
+    try { file = path.join(app.getPath("userData"), "doc-grants.bin"); } catch { file = null; }
+    docGrantsStore = require("./shared/doc-grants.cjs").createDocGrants({
+      file,
+      encrypt: (text) => {
+        try {
+          return safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text).toString("base64") : null;
+        } catch {
+          return null;
+        }
+      },
+      decrypt: (encoded) => {
+        try {
+          return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(encoded, "base64")) : null;
+        } catch {
+          return null;
+        }
+      },
+    });
+  }
+  return docGrantsStore;
+}
+
+let docGrantPromptOpen = false;
+/**
+ * A path the renderer asks to read. Granted paths pass. Anything else (a
+ * "recent file" remembered before grants existed) needs the user's yes in a
+ * native dialog, which a page cannot click.
+ * @param {string} filePath
+ * @returns {Promise<boolean>}
+ */
+async function ensureDocGranted(filePath) {
+  if (docGrants().has(filePath)) return true;
+  let root = "";
+  try { root = getPortableRoot(); } catch { root = ""; }
+  const classified = docFiles.classifyDocPath(root, filePath);
+  if (!classified.ok) return false;
+  // No disk access before the user answers: an unconfirmed path from the page
+  // is only shown in the dialog. A missing file is reported by the read.
+  if (docGrantPromptOpen) return false; // one question at a time
+  docGrantPromptOpen = true;
+  try {
+    const parent = docWindow && !docWindow.isDestroyed() ? docWindow : mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const options = {
+      type: /** @type {"question"} */ ("question"),
+      buttons: ["Open", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      title: "IndexArc Files",
+      message: "Open this file?",
+      detail: `${classified.path}\n\nIt was not chosen in a file dialog during this version of IndexArc.`,
+      noLink: true,
+    };
+    const result = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+    if (result.response !== 0) return false;
+    docGrants().grant(classified.path);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    docGrantPromptOpen = false;
+  }
+}
 
 /** @param {string} root @param {string} raw */
 function existingDoc(root, raw) {
@@ -1566,7 +1664,10 @@ function existingDoc(root, raw) {
 function extractDocArgs(argv) {
   let root = "";
   try { root = getPortableRoot(); } catch { root = ""; }
-  const parts = (argv || []).filter((a) => typeof a === "string" && a && !a.startsWith("-"));
+  const parts = (argv || []).filter((a) => typeof a === "string" && a && !a.startsWith("-"))
+    // `electron electron-main.cjs`: the main script is an argument, and .cjs
+    // is an editable type — it must not open as a document.
+    .filter((a) => !(process.defaultApp && path.resolve(a) === __filename));
   const out = [];
   for (let i = 0; i < parts.length; i++) {
     let found = "";
@@ -1588,6 +1689,9 @@ function extractDocArgs(argv) {
 
 /** @param {string[]} paths */
 function deliverDocPaths(paths) {
+  // Only the main process calls this (command line, second instance, file
+  // association): these are paths the user opened, so they are granted.
+  docGrants().grant(paths);
   const fresh = paths.filter((p) => !pendingDocPaths.includes(p));
   pendingDocPaths.push(...fresh);
   if (docWindow && !docWindow.isDestroyed()) {
@@ -1649,12 +1753,29 @@ function capDocText(s, max = 5_000_000) {
 }
 
 function findParseWorkerPath() {
+  // The dist folder the server was started from (already verified at
+  // startup). An inherited INDEXARC_DIST_DIR is honoured in development
+  // only: in a packaged app it would let the environment choose which
+  // script the main process runs as a worker.
   const candidates = [
-    process.env.INDEXARC_DIST_DIR ? path.join(process.env.INDEXARC_DIST_DIR, "parse-worker.cjs") : null,
+    backendLaunch ? path.join(backendLaunch.distDir, "parse-worker.cjs") : null,
+    !app.isPackaged && process.env.INDEXARC_DIST_DIR ? path.join(process.env.INDEXARC_DIST_DIR, "parse-worker.cjs") : null,
     path.join(__dirname, "dist", "parse-worker.cjs"),
   ].filter(Boolean);
   for (const p of candidates) {
-    try { if (p && fs.existsSync(p)) return p; } catch {}
+    try {
+      if (!p || !fs.existsSync(p)) continue;
+      if (app.isPackaged) {
+        // Hash it again now: this runs on every document open, long after
+        // the one startup check.
+        const { verifyDistFile, MANIFEST_NAME } = require("./shared/verify-dist.cjs");
+        if (!verifyDistFile(path.dirname(p), path.join(__dirname, MANIFEST_NAME), "parse-worker.cjs")) {
+          console.error("[integrity] parse-worker.cjs does not match the build manifest; refusing to run it.");
+          return null;
+        }
+      }
+      return p;
+    } catch {}
   }
   return null;
 }
@@ -1835,18 +1956,12 @@ function writeDocFile(filePath, text) {
   if (typeof text !== "string" || text.length > 5_000_000) return { ok: false, reason: "size" };
   let root = "";
   try { root = getPortableRoot(); } catch { root = ""; }
-  const classified = docFiles.classifyDocPath(root, filePath);
-  if (!classified.ok || !classified.editable) return { ok: false, reason: classified.ok ? "readonly" : classified.reason };
-  let target = classified.path;
-  try {
-    if (fs.existsSync(target)) {
-      target = fs.realpathSync(target);
-      if (!docFiles.classifyDocPath(root, target).ok) return { ok: false, reason: "vault" };
-    }
-  } catch {
-    return { ok: false, reason: "path" };
-  }
-  if (fs.existsSync(target)) backupExisting(target);
+  // Links are followed first (for a new file, through its parent folder), so
+  // neither an existing link nor a junction can lead the write into the vault.
+  const resolved = docFiles.resolveWriteTarget(root, filePath);
+  if (!resolved.ok) return { ok: false, reason: resolved.reason };
+  const target = resolved.path;
+  if (resolved.exists) backupExisting(target);
   // Write to a temporary file in the same directory, then rename. A crash
   // mid-write can no longer leave the user's file truncated.
   const tmp = `${target}.indexarc-${process.pid}-${Date.now()}.tmp`;
@@ -1883,8 +1998,18 @@ function regQueryDefault(key) {
   });
 }
 
-handleTrusted("docs-read", (_e, filePath) => readDocFile(String(filePath || "")));
-handleTrusted("docs-write", (_e, filePath, text) => writeDocFile(String(filePath || ""), String(text ?? "")));
+handleTrusted("docs-read", async (_e, filePath) => {
+  const target = String(filePath || "");
+  if (!(await ensureDocGranted(target))) return { ok: false, reason: "denied" };
+  return readDocFile(target);
+});
+handleTrusted("docs-write", (_e, filePath, text) => {
+  const target = String(filePath || "");
+  // No prompt on the write path: a file is read (and granted) before it can
+  // be edited, and a new file comes from the save dialog.
+  if (!docGrants().has(target)) return { ok: false, reason: "denied" };
+  return writeDocFile(target, String(text ?? ""));
+});
 // Recent file paths are metadata about the user's disk; keep them encrypted
 // with the OS-bound key instead of plaintext in the renderer's storage.
 handleTrusted("text-encrypt", (_e, text) => {
@@ -1907,6 +2032,7 @@ handleTrusted("docs-take-pending", () => pendingDocPaths.splice(0));
 handleTrusted("docs-open-window", () => { openDocWindow([]); });
 handleTrusted("docs-backups", (_e, filePath) => {
   const target = String(filePath || "");
+  if (!docGrants().has(target)) return { ok: false, items: [] };
   const dir = fileBackupDir(target);
   if (!dir) return { ok: false, items: [] };
   const meta = loadBackupMeta(dir, target);
@@ -1921,6 +2047,7 @@ handleTrusted("docs-backups", (_e, filePath) => {
 });
 handleTrusted("docs-backup-read", (_e, filePath, id) => {
   const target = String(filePath || "");
+  if (!docGrants().has(target)) return { ok: false };
   const dir = fileBackupDir(target);
   if (!dir) return { ok: false };
   const item = loadBackupMeta(dir, target).items.find((x) => x.id === String(id));
@@ -1954,6 +2081,7 @@ handleTrusted("file-assoc", async (_e, kind, enabled) => {
 
 ipcMain.on("docs-write-sync", (e, filePath, text) => {
   if (!isTrustedSender(e)) { e.returnValue = false; return; }
+  if (!docGrants().has(filePath)) { e.returnValue = false; return; }
   e.returnValue = !!writeDocFile(filePath, text).ok;
 });
 ipcMain.on("scratchpad-changed-from-doc", (e) => {
@@ -1973,13 +2101,17 @@ ipcMain.on("docs-close-result", (e, proceed) => {
 app.on("ready", async () => {
   try {
     loadSpellcheckers();
-    await startOllamaIfNeeded();
+    // Not awaited: a slow or broken Ollama used to hold the window back for
+    // tens of seconds. The vault does not need it to start.
+    void startOllamaIfNeeded().catch((e) => logCrash("ollama-start", e));
     startBackendServer();
     createWindow();
     const opened = extractDocArgs(process.argv);
     if (opened.length) openDocWindow(opened);
   } catch (e) {
-    logCrash("ready", e);
+    // Without this the process kept running with no window and no tray,
+    // holding the single-instance lock: every later launch did nothing.
+    fatalStartup("IndexArc could not start.", e);
   }
 });
 
@@ -1996,6 +2128,7 @@ app.on("window-all-closed", () => {
 // window to push everything to the embedded server (each POST is written
 // straight to disk), then proceed with the quit.
 let flushBeforeExitDone = false;
+let flushInProgress = false;
 /**
  * @param {number} timeoutMs
  * @returns {Promise<void>}
@@ -2071,23 +2204,26 @@ function requestDocsFlush(timeoutMs) {
  * @param {number} timeoutMs
  */
 function quitWithFlush(e, timeoutMs) {
-  if (flushBeforeExitDone) return; // second pass — let the quit proceed
+  if (flushBeforeExitDone) return; // the flush finished — let the quit proceed
   try {
     e?.preventDefault?.();
   } catch {}
-  flushBeforeExitDone = true;
+  // A second quit request while the flush is still running (tray Exit
+  // twice) is held back too; it used to pass straight through and kill it.
+  if (flushInProgress) return;
+  flushInProgress = true;
   // Renderer first (its last edits POST to the server), then the server
   // flushes its pending emergency snapshot and exits. The vault may live in
   // the install folder, which the next reinstall's uninstaller deletes — this
   // keeps the machine-level copy (%APPDATA%) current.
-  requestRendererFlush(timeoutMs)
+  void requestRendererFlush(timeoutMs)
     .then(() => requestDocsFlush(timeoutMs))
     .then(() => stopBackend(timeoutMs))
+    .catch(() => {})
+    .then(() => clearPendingClipboard())
+    .catch(() => {})
     .then(() => {
-      isQuiting = true;
-      app.quit();
-    })
-    .catch(() => {
+      flushBeforeExitDone = true;
       isQuiting = true;
       app.quit();
     });
@@ -2105,6 +2241,10 @@ app.on("activate", () => {
 });
 
 app.on("will-quit", () => {
+  // A local LanguageTool JVM this process started must not outlive it.
+  try {
+    getLanguageTool().stopLocalServer();
+  } catch {}
   // The graceful stop (and its emergency flush) ran in quitWithFlush; this
   // only covers paths that skipped it.
   backendStopping = true;

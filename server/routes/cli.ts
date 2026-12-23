@@ -9,6 +9,7 @@ import type { RouteContext } from "./types.js";
 import { validateBody } from "../request-body.js";
 import { BODIES } from "./bodies.js";
 import { captureRecord } from "../../shared/capture.js";
+import { sendSSE } from "./sse.js";
 
 // CLI access (R6.1). Mounted under /api/cli (in protectedPaths).
 //   Token management (/tokens*) — pairing token only (the app's own UI).
@@ -20,9 +21,10 @@ type Match = { entry: VaultEntry } | { error: string; status: number; candidates
 export function findSecret(entries: VaultEntry[], name: string): Match {
   const secrets = entries.filter((e) => e.family === "secret");
   const tiers = [
+    // Legacy entries may lack a name: they simply never match.
     secrets.filter((e) => e.name === name),
-    secrets.filter((e) => e.name.toLowerCase() === name.toLowerCase()),
-    secrets.filter((e) => envKey(e.name) === envKey(name)),
+    secrets.filter((e) => (e.name || "").toLowerCase() === name.toLowerCase()),
+    secrets.filter((e) => !!e.name && envKey(e.name) === envKey(name)),
   ];
   for (const hits of tiers) {
     if (hits.length === 1) return { entry: hits[0] };
@@ -95,7 +97,9 @@ export function cliRoutes(ctx: RouteContext) {
       if ("error" in m) return res.status(m.status).json({ error: m.error, candidates: m.candidates });
       entry = m.entry;
     }
-    audit?.log("cli.read", `${who(req)}: ${entry.name}`);
+    // Ids only: the audit trail is readable while the vault is locked, and a
+    // name is often the secret's own description.
+    audit?.log("cli.read", `${who(req)}: entry ${entry.id.slice(0, 8)}`);
     res.json({ id: entry.id, name: entry.name, type: entry.type, value: entry.value });
   });
 
@@ -118,7 +122,7 @@ export function cliRoutes(ctx: RouteContext) {
         } else picked.push(m.entry);
       }
     } else if (typeof label === "string" && label) {
-      picked = entries.filter((e) => e.family === "secret" && e.labels.includes(label));
+      picked = entries.filter((e) => e.family === "secret" && (e.labels || []).includes(label));
     } else if (all === true || app) {
       picked = entries.filter((e) => e.family === "secret");
     } else {
@@ -134,6 +138,7 @@ export function cliRoutes(ctx: RouteContext) {
     if (!draft) return res.status(400).json({ error: "empty" });
     const entry = store.createEntry(draft);
     audit?.log("cli.capture", "unidentified triage");
+    sendSSE("entries-changed", { action: "capture", id: entry.id });
     res.json({ ok: true, id: entry.id, family: entry.family });
   });
 

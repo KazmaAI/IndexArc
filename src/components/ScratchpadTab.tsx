@@ -24,7 +24,7 @@ import { CompareModal } from "./scratchpad/CompareModal";
 import { useArchive } from "./scratchpad/useArchive";
 import { useNoteProtection } from "./scratchpad/useNoteProtection";
 import { getPrefixBeforeCaret, usePredictions } from "./scratchpad/usePredictions";
-import { acceptGhost, ghostKeyAction } from "../lib/intelligence/TextIntelligenceService";
+import { acceptGhost, ghostInsertText, ghostKeyAction } from "../lib/intelligence/TextIntelligenceService";
 import { normalizeTitle } from "./surface/wikilinks";
 import { useNoteHistory } from "./scratchpad/useNoteHistory";
 import { useTabActions } from "./scratchpad/useTabActions";
@@ -127,7 +127,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   const lastSnapshotTimeRef = useRef<Record<string, number>>({});
   const updateScrollAffordancesRef = useRef<() => void>(() => {});
   const recomputeSpellRectsRef = useRef<() => void>(() => {});
-  const { cancelPrediction, enablePredictions, ghostCompletion, setCaretPos, setGhostCompletion, togglePredictions, triggerAutocomplete } = usePredictions({ activeIdRef, editorRef, protectedIdsRef });
+  const { cancelPrediction, enablePredictions, ghostCompletion, setGhostCompletion, togglePredictions, triggerAutocomplete } = usePredictions({ activeIdRef, editorRef, protectedIdsRef });
 
   const recordSnapshot = useCallback(
     async (tabId: string, content: string, reason?: string) => {
@@ -253,7 +253,10 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       if (tiptap.isEditable !== want) tiptap.setEditable(want, false);
     } catch {}
   }, [tiptap, activeId, tabs]);
-  const { contextMenu, handleAddToDictionary, handleApplySuggestion, handleIgnoreWord, misspelledWords, onContextMenu, recomputeSpellRects, setContextMenu, spellRects } = useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete });
+  // Stable while the titles are: typing in a note does not rebuild the lexicon.
+  const noteTitlesKey = tabs.map((tab) => tab.title).join("\n");
+  const noteTitles = useMemo(() => (noteTitlesKey ? noteTitlesKey.split("\n") : []), [noteTitlesKey]);
+  const { contextMenu, handleAddToDictionary, handleApplySuggestion, handleIgnoreWord, misspelledWords, onContextMenu, recomputeSpellRects, setContextMenu, spellRects } = useSpellcheck({ active, editorRef, noteTitles, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete });
   useScratchpadSync({ initial, serverLoaded, setActiveId, setArchivedCount, setConflictTab, setSaveFailing, setTabs, tabs, tabsRef });
 
   // setContent is used by external flows (rephrase, undo-rephrase) to replace
@@ -446,20 +449,19 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       if (!view) return;
       try {
         if (action === "all") {
-          view.dispatch(view.state.tr.insertText(" " + ghostCompletion));
+          view.dispatch(view.state.tr.insertText(ghostInsertText(getPrefixBeforeCaret(tiptap), ghostCompletion)));
           cancelPrediction();
           triggerAutocomplete(getPrefixBeforeCaret(tiptap));
         } else {
           const { taken, rest } = acceptGhost(ghostCompletion, "word");
-          view.dispatch(view.state.tr.insertText(taken));
+          view.dispatch(view.state.tr.insertText(ghostInsertText(getPrefixBeforeCaret(tiptap), taken)));
           cancelPrediction();
           if (rest) setGhostCompletion(rest);
           else triggerAutocomplete(getPrefixBeforeCaret(tiptap));
         }
       } catch {}
-      setCaretPos(null);
     },
-    [ghostCompletion, enablePredictions, tiptap, triggerAutocomplete, cancelPrediction, setGhostCompletion, setCaretPos, detectedDir]
+    [ghostCompletion, enablePredictions, tiptap, triggerAutocomplete, cancelPrediction, setGhostCompletion, detectedDir]
   );
   const { addTab, addTabWithTitle, closeTab, commitRename, renameId, renameInputRef, renameValue, reorderTab, setRenameId, setRenameValue, startRename } = useTabActions({ activeId, setActiveId, setDetections, setRephraseUndo, setStatus, setTabs, t, tabs, titleTouched });
 
@@ -480,19 +482,45 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       } catch { /* create a new note when archive cannot be read */ }
     }
     if (archivedMatch) {
-      const response = await fetch("/api/scratchpad/restore-tab", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tabId: archivedMatch.id }),
-      });
-      if (response.ok) { setActiveId(archivedMatch.id); return; }
+      let response: Response | null = null;
+      try {
+        response = await fetch("/api/scratchpad/restore-tab", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tabId: archivedMatch.id }),
+        });
+      } catch {
+        // Unreachable server: leave the archived note alone and do not create
+        // a second note with the same name on top of it.
+        setStatus(t("scratchpad_archive_failed" as any) || "Could not restore the archived note.");
+        return;
+      }
+      if (response.ok) {
+        // The restored note must be in `tabs` before it becomes active: an
+        // active id with no tab showed a blank editor and dropped the typing.
+        const data = await response.json().catch(() => null);
+        const restored: ScratchTab = { ...archivedMatch, ...(data?.restoredTab || {}), archived: false };
+        setTabs((prev) => (prev.some((tab) => tab.id === restored.id) ? prev : [...prev, restored]));
+        setArchivedCount((count) => Math.max(0, count - 1));
+        setActiveId(restored.id);
+        return;
+      }
     }
     addTabWithTitle(title);
-  }, [addTabWithTitle, archivedTabs, setActiveId]);
+  }, [addTabWithTitle, archivedTabs, setActiveId, setArchivedCount]);
   openWikilinkRef.current = (title) => { void openWikilink(title); };
 
   useEffect(() => {
+    let retry: ReturnType<typeof setTimeout> | null = null;
     const onRequested = () => {
+      if (retry) clearTimeout(retry);
+      retry = null;
+      // Until the server's notes are in, only the placeholder tab exists, so
+      // "open or create" always created — a second daily note on every use.
+      if (!serverLoaded.current) {
+        retry = setTimeout(onRequested, 100);
+        return;
+      }
       const request = takePendingScratchpadNote();
       if (!request) return;
       if (request.title.trim()) void openWikilink(request.title);
@@ -500,7 +528,10 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
     };
     window.addEventListener(OPEN_OR_CREATE_NOTE_EVENT, onRequested);
     onRequested();
-    return () => window.removeEventListener(OPEN_OR_CREATE_NOTE_EVENT, onRequested);
+    return () => {
+      if (retry) clearTimeout(retry);
+      window.removeEventListener(OPEN_OR_CREATE_NOTE_EVENT, onRequested);
+    };
   }, [addTab, openWikilink]);
 
   // Choosing an application shows only its notes; one with none yet
@@ -512,8 +543,6 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   }, [addTab]);
   const { canScrollDown, canScrollUp, noteOverflows, scrollEditor } = useScrollAffordances({ active, activeId, bidiMode, editorRef, misspelledWords, noteFontSize, recomputeSpellRects, scratchRootRef, shellRef, updateScrollAffordancesRef });
 
-  // Effective dir attribute for the editor + overlay.
-  const noteDir: "auto" | "ltr" | "rtl" = bidiMode === "auto" ? "auto" : bidiMode;
   const activeCharCount = activePlainText.length;
   const activeWordCount = useMemo(() => activePlainText.trim().split(/\s+/).filter(Boolean).length, [activePlainText]);
   const activeReadingTime = Math.max(1, Math.ceil(activeWordCount / 200));

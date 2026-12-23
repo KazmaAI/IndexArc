@@ -9,12 +9,16 @@
 
 /**
  * @param {string} url
- * @param {number | string} port the embedded server's port
+ * @param {number | string} port the embedded server's loopback port, or 0
+ *        when it does not listen on TCP (the desktop app: only indexarc://app
+ *        is the app then, and no http origin is trusted at all)
  */
 function isAppUrl(url, port) {
   try {
     const u = new URL(url);
     if (u.protocol === "indexarc:" && u.hostname === "app") return true;
+    const n = Number(port);
+    if (!Number.isInteger(n) || n <= 0) return false;
     return u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost") && u.port === String(port);
   } catch {
     return false;

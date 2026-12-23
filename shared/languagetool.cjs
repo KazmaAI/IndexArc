@@ -48,6 +48,9 @@ class LanguageToolService {
     // The old code started at "none", so _ensureAvailable() returned false on
     // the very first call and startLocalServer() was unreachable.
     this.mode = "auto";
+    // Requests in flight that must not leave the machine (locked vault, or a
+    // protected note). While any is running, nothing goes to the public API.
+    this._localOnly = 0;
     this._starting = null;
     this._checkCache = new Map();
     this._suggestCache = new Map();
@@ -96,7 +99,11 @@ class LanguageToolService {
 
   _findJava() {
     const isWin = process.platform === "win32";
-    const which = isWin ? "where.exe" : "which";
+    // Absolute System32 path on Windows: a hijacked PATH or working directory
+    // must not decide which where.exe runs.
+    const which = isWin
+      ? path.join(process.env.SystemRoot || process.env.windir || "C:\\Windows", "System32", "where.exe")
+      : "which";
     try {
       const res = spawnSync(which, ["java"], {
         encoding: "utf8",
@@ -113,9 +120,10 @@ class LanguageToolService {
   }
 
   _findJar() {
+    // Only locations that belong to the app itself. The working directory is
+    // whatever folder the app was launched from (a document's folder, a
+    // download folder): a jar found there would be executed at startup.
     const candidates = [
-      path.join(process.cwd(), "assets", LT_JAR_NAME),
-      path.join(process.cwd(), LT_JAR_NAME),
       path.join(__dirname, "..", "assets", LT_JAR_NAME),
       path.join(__dirname, "..", "..", "assets", LT_JAR_NAME),
     ];
@@ -317,6 +325,26 @@ class LanguageToolService {
     }, JSON.stringify(body));
   }
 
+  /** Run `fn` with the public API switched off for its whole duration. */
+  async runLocalOnly(fn) {
+    this._localOnly++;
+    try {
+      return await fn();
+    } finally {
+      this._localOnly--;
+    }
+  }
+
+  _publicOk() {
+    return publicApiAllowed() && this._localOnly === 0;
+  }
+
+  /** Can a check be answered right now (as opposed to merely configured)? */
+  usableNow() {
+    if (this.mode === "local") return true;
+    return this.mode === "public" && this._publicOk();
+  }
+
   async check(text, language) {
     if (!await this._ensureAvailable()) return [];
 
@@ -328,14 +356,14 @@ class LanguageToolService {
     try {
       if (this.mode === "local") {
         result = await this._post(`${this.localUrl}/v2/check`, { text, language });
-      } else if (this.mode === "public" && publicApiAllowed()) {
+      } else if (this.mode === "public" && this._publicOk()) {
         result = await this._post(`${LT_PUBLIC_API}/check`, { text, language });
       } else {
         return [];
       }
     } catch (e) {
       console.log(`[langtool] Check failed: ${e.message}`);
-      if (this.mode === "local" && publicApiAllowed()) {
+      if (this.mode === "local" && this._publicOk()) {
         this.mode = "public";
         try {
           result = await this._post(`${LT_PUBLIC_API}/check`, { text, language });

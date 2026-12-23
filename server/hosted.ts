@@ -61,7 +61,6 @@ export function parseHostedConfig(env: NodeJS.ProcessEnv = process.env): HostedC
   return { allowedHosts, publicOrigin, teamDomain, accessAud, ownerEmail, apiToken };
 }
 
-export function hostedConfig(env: NodeJS.ProcessEnv = process.env): HostedConfig { return parseHostedConfig(env); }
 
 /** Canonical base64 32-byte key check (no secret material logged). */
 export function isValidSettingsKey(encoded: string | undefined): boolean {

@@ -21,8 +21,34 @@ let pending: ScratchTab[] | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 // Serialize posts so saves can't land out of order.
 let chain: Promise<void> = Promise.resolve();
-// Mirror of the server's tab state (incl. server-managed revs).
-let lastSynced: ScratchTab[] = [];
+// Mirror of the server's tab state (incl. server-managed revs). While the
+// vault is locked an entry holds a digest of the text instead of the text.
+type SyncedTab = ScratchTab & { contentDigest?: string };
+let lastSynced: SyncedTab[] = [];
+
+/**
+ * Short fingerprint of a note's text (length plus two independent 32-bit
+ * hashes). It only answers "is this the text the server already has?" while
+ * the real text is purged from memory; it is not a security boundary.
+ */
+function contentDigest(content: string | undefined): string {
+  const text = content ?? "";
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ c, 0x85ebca6b) ^ (h2 >>> 13);
+  }
+  return `${text.length}:${(h1 >>> 0).toString(36)}:${(h2 >>> 0).toString(36)}`;
+}
+
+/** Does the server already hold exactly this text for the mirrored tab? */
+function syncedHasContent(s: SyncedTab | undefined, content: string | undefined): boolean {
+  if (!s) return false;
+  if (s.contentDigest !== undefined) return s.contentDigest === contentDigest(content);
+  return s.content === content;
+}
 let conflictHandler: ((serverTab: any) => void) | null = null;
 // Save-health signal for the UI. Saves failing silently is how users lose a
 // whole session of typing: the editor keeps working while nothing reaches
@@ -72,7 +98,7 @@ export function getUnsyncedScratchpadTabs(): ScratchTab[] {
   if (pending) {
     for (const t of pending) {
       const s = lastSynced.find((x) => x.id === t.id);
-      if (!s || s.content !== t.content) byId.set(t.id, t);
+      if (!syncedHasContent(s, t.content)) byId.set(t.id, t);
     }
   }
   return [...byId.values()];
@@ -136,19 +162,29 @@ export function setSyncedScratchpadTabs(tabs: ScratchTab[]): void {
 }
 
 /**
- * Vault locked: drop the module-level mirror of note content so it doesn't
- * outlive the lock in renderer memory. Unsaved edits (`pending`) are kept —
- * they are the user's own work and flush after unlock; ScratchpadTab
- * re-baselines the mirror from the server when it remounts.
+ * Vault locked: drop note TEXT from the module-level mirror so it doesn't
+ * outlive the lock in renderer memory. Each entry keeps its id, rev and a
+ * digest of the text. Emptying the mirror instead made every note look
+ * changed: the scratchpad's unmount flush then held all of them, re-posted
+ * them every few seconds for the whole locked period, and saved them after
+ * unlock with no base rev (no conflict check). Unsaved edits (`pending`,
+ * `lockedOut`) are kept — they are the user's own work and flush after
+ * unlock; ScratchpadTab re-baselines the mirror from the server on remount.
  */
 export function purgeScratchpadMirrorOnLock(): void {
-  if (!pending && lockedOut.size === 0) lastSynced = [];
+  lastSynced = lastSynced.map((t) =>
+    t.contentDigest !== undefined ? t : { id: t.id, title: "", content: "", rev: t.rev, contentDigest: contentDigest(t.content) },
+  );
 }
 
 /** A tab was deleted for good: never re-save a held (locked-out) copy of it —
  *  the content POST upserts and would resurrect the note. */
 export function forgetScratchpadTab(id: string): void {
   lockedOut.delete(id);
+  // A held conflict would otherwise keep its banner, and "Keep mine" would
+  // force-save the deleted note back into existence.
+  conflictHeld.delete(id);
+  if (conflicts.delete(id)) notifyConflicts();
   lastSynced = lastSynced.filter((t) => t.id !== id);
   if (pending) pending = pending.filter((t) => t.id !== id);
 }
@@ -247,7 +283,7 @@ function doFlush(keepalive: boolean): void {
       if (!save || !save.length) return;
       const changed = save.filter((t) => {
         const s = lastSynced.find((x) => x.id === t.id);
-        if (s && s.content === t.content) {
+        if (syncedHasContent(s, t.content)) {
           conflictHeld.delete(t.id);
           if (conflicts.delete(t.id)) notifyConflicts();
           return false;
@@ -273,7 +309,7 @@ function doFlush(keepalive: boolean): void {
           // write. Adopt the rev and send the text once more.
           const serverTab = saved.serverTab;
           const base = lastSynced.find((x) => x.id === t.id);
-          if (serverTab && base && serverTab.content === base.content && serverTab.rev !== base.rev) {
+          if (serverTab && base && syncedHasContent(base, serverTab.content) && serverTab.rev !== base.rev) {
             mergeSynced([serverTab]);
             const retried = await postTabContent(t, serverTab.rev, undefined, { keepalive });
             if (retried && typeof retried === "object" && !("conflict" in retried)) {
@@ -306,8 +342,12 @@ function doFlush(keepalive: boolean): void {
       // held by the lock or by a conflict are NOT merged: the mirror must
       // keep saying they differ from the server, or the retry would skip them
       // and a restart would load the older copy.
+      // Only tabs this flush actually posted are merged. An unchanged tab is
+      // already mirrored (merging it again would put purged text back while
+      // locked), and a tab waiting on a conflict choice must keep differing.
       const skipIds = new Set([...locked.map((t) => t.id), ...conflictIds]);
-      mergeSynced([...save.filter((t) => !skipIds.has(t.id)), ...serverTabs]);
+      const postedIds = new Set(changed.map((t) => t.id));
+      mergeSynced([...save.filter((t) => postedIds.has(t.id) && !skipIds.has(t.id)), ...serverTabs]);
       if (locked.length) {
         // Flushes run serially, so this flush's copy is the newest one.
         for (const t of locked) lockedOut.set(t.id, t);

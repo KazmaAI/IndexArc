@@ -8,9 +8,13 @@ import type { Editor } from "@tiptap/react";
 import { getTranslation } from "../../utils/i18n";
 import { fill } from "../home/DashboardCards";
 import { getPrefixBeforeCaret } from "./usePredictions";
+import { useVault } from "../../state/vaultStore";
+import { vaultLexicon } from "../../lib/intelligence/lexicon";
 
 export interface UseSpellcheckArgs {
   active: ScratchTab;
+  /** Titles of the open notes: their words are not flagged as misspelled. */
+  noteTitles?: string[];
   editorRef: RefObject<HTMLDivElement | null>;
   recomputeSpellRectsRef: RefObject<() => void>;
   setStatus: (msg: string) => void;
@@ -33,7 +37,11 @@ export interface SpellContextMenu {
   loading: boolean;
 }
 
-export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete }: UseSpellcheckArgs) {
+/** Words per spellcheck request, and the most one note sends in a pass. */
+const SPELL_BATCH = 120;
+const SPELL_MAX_WORDS = 6000;
+
+export function useSpellcheck({ active, editorRef, noteTitles, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete }: UseSpellcheckArgs) {
   const [misspelledWords, setMisspelledWords] = useState<Set<string>>(new Set());
   const [spellRects, setSpellRects] = useState<SpellRect[]>([]);
   const [ignoredWords, setIgnoredWords] = useState<Set<string>>(new Set());
@@ -41,6 +49,22 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
   const spellWorkerRef = useRef<Worker | null>(null);
   const misspelledRef = useRef(misspelledWords);
   misspelledRef.current = misspelledWords;
+  // Project words (application names, key names, labels, note titles) are
+  // never misspellings. The list follows the unlocked vault and is emptied
+  // when it locks (vaultStore.purgeSecrets empties `entries`).
+  const vaultEntries = useVault((s) => s.entries);
+  useEffect(() => {
+    vaultLexicon.hydrate({
+      apps: vaultEntries.map((e) => e.app || "").filter(Boolean),
+      envKeys: vaultEntries.map((e) => e.name || "").filter(Boolean),
+      tags: vaultEntries.flatMap((e) => e.labels || []),
+      noteTitles: noteTitles || [],
+    });
+  }, [vaultEntries, noteTitles]);
+
+  // The server keeps a protected note's words away from the public checker.
+  const activeIdForSpell = useRef(active?.id || "");
+  activeIdForSpell.current = active?.id || "";
 
   // Spellcheck Web Worker — off main thread tokenization
   useEffect(() => {
@@ -58,20 +82,25 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
       const clean = sanitizeToken(w).trim();
       if (!clean || clean.length <= 1) return false;
       if (ignoredWords.has(clean) || ignoredWords.has(clean.toLowerCase())) return false;
+      if (vaultLexicon.has(clean)) return false;
       return true;
     });
 
     if (!filterWords.length) return [];
 
     let bad: string[] = [];
-    if (typeof window !== "undefined" && window.electronAPI?.spellcheckWords) {
+    // With the public LanguageTool option on, checks go through the server:
+    // it is the process that reads that setting and that keeps protected
+    // notes away from the public service. The shell's own engines never
+    // leave the machine, so the option did nothing on desktop before.
+    if (typeof window !== "undefined" && window.electronAPI?.spellcheckWords && !settings?.languagetool_enabled) {
       bad = await window.electronAPI.spellcheckWords(filterWords);
     } else {
       try {
         const res = await fetch("/api/spellcheck-words", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ words: filterWords }),
+          body: JSON.stringify({ words: filterWords, tab_id: activeIdForSpell.current || undefined }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -92,10 +121,16 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
         if (!cancelled) setMisspelledWords((prev) => (prev.size ? new Set<string>() : prev));
         return;
       }
-      if (words.length > 120) words.splice(120);
+      // The whole note is checked, in batches. A single capped batch meant a
+      // long note was only ever checked up to its first 120 distinct words.
       try {
-        const bad = await checkWords(words);
-        if (!cancelled) setMisspelledWords(new Set(bad));
+        const bad = new Set<string>();
+        for (let i = 0; i < words.length && i < SPELL_MAX_WORDS && !cancelled; i += SPELL_BATCH) {
+          for (const w of await checkWords(words.slice(i, i + SPELL_BATCH))) bad.add(w);
+          // Show what is known so far: the top of the note first.
+          if (!cancelled) setMisspelledWords(new Set(bad));
+        }
+        if (!cancelled && !words.length) setMisspelledWords(new Set<string>());
       } catch {}
     };
     if (spellWorkerRef.current) {
@@ -215,14 +250,14 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
     const fetchSuggestions = async () => {
       let list: string[] = [];
       try {
-        if (typeof window !== "undefined" && (window as any).electronAPI?.spellcheckSuggest) {
+        if (typeof window !== "undefined" && (window as any).electronAPI?.spellcheckSuggest && !settings?.languagetool_enabled) {
           const res = await (window as any).electronAPI.spellcheckSuggest(clean);
           list = Array.isArray(res) ? res : (res?.suggestions || []);
         } else {
           const res = await fetch("/api/spellcheck-suggest", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ word: clean }),
+            body: JSON.stringify({ word: clean, tab_id: activeIdForSpell.current || undefined }),
           });
           if (res.ok) {
             const data = await res.json();

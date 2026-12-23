@@ -5,7 +5,6 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import fs from "fs";
 import os from "os";
 import path from "path";
-import crypto from "crypto";
 import ExcelJS from "exceljs";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-files-e2e-"));

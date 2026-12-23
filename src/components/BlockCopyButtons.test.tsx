@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import React, { act, createRef } from "react";
+import { act, createRef } from "react";
 import { createRoot } from "react-dom/client";
 import { BlockCopyButtons } from "./BlockCopyButtons";
 import type { TranslationDict } from "../utils/i18n";

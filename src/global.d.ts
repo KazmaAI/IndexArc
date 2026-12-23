@@ -13,29 +13,29 @@ interface ElectronAPI {
   pickSaveDocFile?: (defaultName: string) => Promise<string | null>;
   writeDocFile?: (filePath: string, text: string) => Promise<{ ok: boolean; reason?: string }>;
   writeDocFileSync?: (filePath: string, text: string) => boolean;
-  onDocsOpen?: (cb: (paths: string[]) => void) => void;
+  onDocsOpen?: (cb: (paths: string[]) => void) => (() => void) | void;
   takePendingDocs?: () => Promise<string[]>;
   encryptText?: (text: string) => Promise<string | null>;
   decryptText?: (encoded: string) => Promise<string | null>;
   listDocBackups?: (filePath: string) => Promise<{ ok: boolean; items: { id: string; createdAt: string; size: number }[] }>;
   readDocBackup?: (filePath: string, id: string) => Promise<{ ok: boolean; text?: string }>;
   setFileAssociation?: (ext: "md" | "txt" | "json" | "yaml" | "data" | "pdf" | "doc" | "sheet", enabled: boolean) => Promise<{ ok: boolean; reason?: string }>;
-  onDocsRequestClose?: (cb: () => void) => void;
+  onDocsRequestClose?: (cb: () => void) => (() => void) | void;
   docsCloseResult?: (proceed: boolean) => void;
   openFilesWindow?: () => Promise<void>;
-  onDocsFlushRequest?: (cb: () => void) => void;
+  onDocsFlushRequest?: (cb: () => void) => (() => void) | void;
   docsFlushComplete?: () => void;
   notifyScratchpadChanged?: () => void;
   onScratchpadChanged?: (cb: () => void) => () => void;
   spellcheckWords: (words: string[]) => Promise<string[]>;
   spellcheckSuggest: (word: string) => Promise<string[]>;
   addCustomWord: (word: string) => Promise<void>;
-  onFlushRequest: (cb: () => void) => void;
+  onFlushRequest: (cb: () => void) => (() => void) | void;
   flushComplete: () => void;
   checkForUpdates?: () => Promise<UpdateCheckResult>;
   downloadUpdate?: () => Promise<{ ok: boolean; reason?: string }>;
   installUpdate?: () => Promise<{ ok: boolean; reason?: string }>;
-  onUpdateEvent?: (cb: (name: "update-progress" | "update-ready" | "update-error", payload: any) => void) => void;
+  onUpdateEvent?: (cb: (name: "update-progress" | "update-ready" | "update-error", payload: any) => void) => (() => void) | void;
 }
 
 interface DocFilePayload {
