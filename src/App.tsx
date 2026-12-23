@@ -59,6 +59,7 @@ import { useConfirmDialog } from "./components/app/useConfirmDialog";
 import { useFeedback } from "./components/feedback/FeedbackProvider";
 import { useSettingsPatch } from "./components/app/useSettingsPatch";
 import { useVault, vaultStore } from "./state/vaultStore";
+import { pickSecretToCopy } from "./components/omnibar/copySecret";
 import { startupUpdateCheck } from "./components/settings/UpdatesSection";
 import { fill } from "./components/home/DashboardCards";
 
@@ -771,17 +772,16 @@ return (
             setTab("scratchpad");
             requestScratchpadNote("");
           } else if (command === "copy-secret") {
-            const needle = trimmedQuery.toLocaleLowerCase();
-            const match = entries.find((entry) =>
-              (entry.family === "secret" || entry.family === "unknown") &&
-              (!needle || `${entry.name} ${entry.type} ${entry.value} ${entry.raw_fragment} ${(entry.labels || []).join(" ")}`.toLocaleLowerCase().includes(needle)),
-            );
-            if (match) {
+            const pick = pickSecretToCopy(entries, trimmedQuery);
+            if (pick.kind === "match") {
+              const match = pick.entry;
               void (async () => {
                 const ok = await copyTextToClipboard(match.value, { sensitive: true });
                 showToast(ok ? fill(t("toast_copied_name"), { name: match.name }) : t("copy_failed"), ok ? "success" : "error");
               })();
-            } else showToast("No matching secret", "info");
+            } else if (pick.kind === "need-query") showToast(t("palette_copy_need_query"), "info");
+            else if (pick.kind === "ambiguous") showToast(fill(t("palette_copy_ambiguous"), { count: String(pick.count) }), "info");
+            else showToast(t("palette_copy_no_match"), "info");
           } else if (command === "scan-env") {
             if (trimmedQuery) setPaste(trimmedQuery);
             setTab("analyze");

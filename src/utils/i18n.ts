@@ -753,6 +753,9 @@ export interface TranslationDict {
   folder_remove_failed: string;
   toast_copied_name: string;
   copy_failed: string;
+  palette_copy_need_query: string;
+  palette_copy_no_match: string;
+  palette_copy_ambiguous: string;
   save_failed: string;
   more_count: string;
   toast_name_required: string;
@@ -1714,6 +1717,9 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     folder_remove_failed: "Failed to remove watched folder",
     toast_copied_name: "Copied {name}",
     copy_failed: "Copy failed",
+    palette_copy_need_query: "Type part of the secret's name first.",
+    palette_copy_no_match: "No matching secret.",
+    palette_copy_ambiguous: "{count} secrets match. Type more of the name.",
     save_failed: "Save failed",
     more_count: "+{n} more",
     toast_name_required: "Name is required",
@@ -2673,6 +2679,9 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     folder_remove_failed: "فشل إزالة المجلد المراقَب",
     toast_copied_name: "تم نسخ {name}",
     copy_failed: "فشل النسخ",
+    palette_copy_need_query: "اكتب جزءًا من اسم السر أولًا.",
+    palette_copy_no_match: "لا يوجد سر مطابق.",
+    palette_copy_ambiguous: "{count} أسرار مطابقة. اكتب المزيد من الاسم.",
     save_failed: "فشل الحفظ",
     more_count: "+{n} أخرى",
     toast_name_required: "الاسم مطلوب",
