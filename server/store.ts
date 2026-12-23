@@ -1299,6 +1299,16 @@ export class VaultStore {
   // (INDEXARC_SETTINGS_KEY, provisioned by Electron safeStorage/DPAPI) so a
   // settings.json copied off this user profile yields nothing. Without the
   // key (dev/standalone), keys stay plaintext with a one-time warning.
+  /** Secret settings an environment variable may supply when the field is empty. */
+  private static ENV_SECRET_FALLBACKS: Record<string, string> = {
+    gemini_api_key: "GEMINI_API_KEY",
+    openai_api_key: "OPENAI_API_KEY",
+    groq_api_key: "GROQ_API_KEY",
+    openrouter_api_key: "OPENROUTER_API_KEY",
+    anthropic_api_key: "ANTHROPIC_API_KEY",
+    local_openai_api_key: "LOCAL_OPENAI_API_KEY",
+  };
+
   private static SECRET_SETTING_FIELDS = [
     "gemini_api_key",
     "openai_api_key",
@@ -1361,26 +1371,13 @@ export class VaultStore {
         (settings as unknown as Record<string, unknown>)[f] = this.unwrapSettingSecret(v);
       }
     }
-    if (!settings.gemini_api_key && process.env.GEMINI_API_KEY) {
-      settings.gemini_api_key = process.env.GEMINI_API_KEY;
-    }
-    if (!settings.openai_api_key && process.env.OPENAI_API_KEY) {
-      settings.openai_api_key = process.env.OPENAI_API_KEY;
-    }
-    if (!settings.groq_api_key && process.env.GROQ_API_KEY) {
-      settings.groq_api_key = process.env.GROQ_API_KEY;
-    }
-    if (!settings.openrouter_api_key && process.env.OPENROUTER_API_KEY) {
-      settings.openrouter_api_key = process.env.OPENROUTER_API_KEY;
-    }
-    if (!settings.anthropic_api_key && process.env.ANTHROPIC_API_KEY) {
-      settings.anthropic_api_key = process.env.ANTHROPIC_API_KEY;
-    }
-    // LOCAL_OPENAI_API_KEY lets the key live in .env instead of settings.json
-    // (same pattern as the cloud providers — secrets belong outside
-    // copyable config files).
-    if (!settings.local_openai_api_key && process.env.LOCAL_OPENAI_API_KEY) {
-      settings.local_openai_api_key = process.env.LOCAL_OPENAI_API_KEY;
+    // Empty key fields fall back to the environment, for this process only:
+    // the key then lives in .env, not in a copyable config file. saveSettings
+    // never writes a value that came from here.
+    for (const [f, envName] of Object.entries(VaultStore.ENV_SECRET_FALLBACKS)) {
+      const fromEnv = process.env[envName];
+      const bag = settings as unknown as Record<string, unknown>;
+      if (!bag[f] && fromEnv) bag[f] = fromEnv;
     }
     this._settingsCache = settings;
     return settings;
@@ -1407,6 +1404,13 @@ export class VaultStore {
       if (typeof blob === "string" && blob.startsWith("enc:v1:") && this.unwrapSettingSecret(blob) === "") {
         atRest[f] = blob;
       }
+    }
+    // A key that only exists in the environment stays there. Without this the
+    // first save of any setting copied it into settings.json, and from there
+    // into settings backups and emergency snapshots.
+    for (const f of Object.keys(VaultStore.ENV_SECRET_FALLBACKS)) {
+      if (Object.prototype.hasOwnProperty.call(partial, f)) continue;
+      if (!onDisk[f]) atRest[f] = "";
     }
     atomicWrite(this.paths.settingsFile, JSON.stringify(atRest, null, 2));
     // Re-baseline the integrity manifest — without this, every legitimate

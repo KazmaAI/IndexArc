@@ -95,7 +95,9 @@ export function cliRoutes(ctx: RouteContext) {
       if ("error" in m) return res.status(m.status).json({ error: m.error, candidates: m.candidates });
       entry = m.entry;
     }
-    audit?.log("cli.read", `${who(req)}: ${entry.name}`);
+    // Ids only: the audit trail is readable while the vault is locked, and a
+    // name is often the secret's own description.
+    audit?.log("cli.read", `${who(req)}: entry ${entry.id.slice(0, 8)}`);
     res.json({ id: entry.id, name: entry.name, type: entry.type, value: entry.value });
   });
 
