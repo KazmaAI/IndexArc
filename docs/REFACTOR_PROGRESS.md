@@ -194,7 +194,31 @@ Inventory: SonarCloud API, 192 issues across 82 files. One commit per green slic
 - [x] **D4. Path-injection review.** Parse worker refuses a file whose extension does not match the parser kind; remaining document-window and developer-script flows (explicit user-chosen paths, already containment-checked) are accepted with targeted `NOSONAR` comments.
 - [x] **D5. Suppression syntax.** The HTML analyzer only matches `//NOSONAR` inside a comment, and the parse-worker suppression moved onto the sink line itself.
 
+## Whole-project audit fixes (2026-12-23)
+
+- [x] **E1. Server fail-closed.** A remove-password that fails after installing the key locks the vault (it used to keep a zeroized key). The CLI pipe survives a client disconnect and caps a frame. Permanent delete of an archived note clears its revisions. SIGINT and SIGTERM both run the full shutdown.
+- [x] **E2. Secrets off disk and logs.** Environment-supplied API keys are no longer copied into `settings.json`. `cli.read` audits the entry id prefix.
+- [x] **E3. Renderer.** A 401 after a finished token load re-acquires the token. The palette's Copy Secret needs a query that names exactly one secret.
+- [x] **E4. Scratchpad.** No saved placeholder note per mount. The save queue keeps rev plus a digest across a lock. Delete and archive drain saves first. Archived wikilinks and open-or-create requests wait for real tab state.
+- [x] **E5. Shell.** Only `indexarc://app` is trusted when the server has no TCP listener. `languagetool.jar` is not read from the working directory and the JVM stops on quit. Document writes follow links first. Ollama startup does not delay the window.
+- [x] **E6. CLI.** `indexarc env` output is inert when sourced. `npm start` runs through `scripts/start-production.cjs`.
+
+Verification: `npm run lint` clean, `npx vitest run` 126 files / 676 tests. Playwright and a packaged build were not run for these slices.
+
+Open findings from the same audit, not started (plain list on purpose, these are not slices):
+
+- Files window: paths are not limited to what the user picked, and executable script types are writable.
+- `app.asar.unpacked` native modules and `parse-worker.cjs` sit outside the dist manifest check.
+- Unwrapped async routes can hang a request on a throw (`/unlock`, `/emergency/restore`, `/protect`, porting, spellcheck).
+- `setupPassword` has no rollback on a failed write. `lock()` keeps the row-MAC key closure.
+- Modules that only tests use: `lexicon.ts`, most of `ollamaGhost.ts`, `plurals.ts`, `expiry.ts`, `shared/ipc/*`, and the Rust crate beyond its boot self-test. Slices 2.2, 3.2 to 3.4, 4.1, 4.2, 4.4 and 5.1 above overstate what is wired.
+- Dead code: `src/components/Starfield.tsx`, the TCP transport leftovers in `electron-main.cjs`, unused imports.
+- Release workflow can publish unsigned builds without failing. No Docker build job in CI.
+
 ## Decisions
+
+- 2026-12-23: `cli.read` audits the entry id prefix, not the secret's name. `docs/design/R6.1-cli.md` said names; `docs/ARCHITECTURE.md` and `server/app.ts` say ids only, and the audit trail is readable while locked. The ids-only rule won and the design note was updated.
+- 2026-12-23: the Files window path-grant model was deferred. A strict grant set would break reopening recent files, which the renderer stores itself; it needs main-owned recents first.
 
 - Phase 7.5 locked policy: spellcheck routes stay token-only reachable while locked (deliberate, documented in `server/app.ts` + route-matrix). Rationale: endpoints serve only client-supplied words and local dictionaries; public-LT egress remains separately opt-in (`languagetool_enabled`). The deadline/concurrency/cap hardening is the substantive fix.
 - Phase 7.3 Gemini residual: `@google/genai` exposes no fetch/redirect/cap hook, so redirect:"error" cannot be forced inside the SDK. Accepted because the endpoint is Google-fixed https (no user base URL) and oversized output text is discarded post-return. Revisit if the SDK gains transport injection.
