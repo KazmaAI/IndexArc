@@ -106,7 +106,7 @@ npm install
 |---------|--------------|
 | `npm run dev` | Runs `tsx server.ts` — Express + Vite middleware at <http://127.0.0.1:3000>. Hot reload for the UI. |
 | `npm run build` | `vite build` (UI → `dist/`) then esbuild bundles `server.ts` → `dist/server.cjs`. |
-| `npm start` | Runs the built server (`node dist/server.cjs`). |
+| `npm start` | Runs the built server (`dist/server.cjs`) with `NODE_ENV=production` unless it is already set. |
 | `npm run lint` | `tsc --noEmit` + `tsc -p tsconfig.electron.json` — type-checks app, server, shared CJS, Electron, e2e, scripts and bin (there is no separate ESLint). |
 | `npm test` | Unit and integration tests (Vitest). `npm run test:coverage` adds the server coverage gate. |
 | `npm run test:e2e` | Builds first, then runs the Playwright Electron e2e suite (files window, vault lifecycle). |

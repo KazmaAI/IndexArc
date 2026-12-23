@@ -193,9 +193,15 @@ async function api(flags, method, p, body) {
   return data;
 }
 
+// One KEY=value line that is safe both in a .env file and when a shell
+// sources it. Single quotes are literal everywhere, so they are used whenever
+// the value allows it. A value with a quote or a line break falls back to
+// double quotes, where backticks are escaped too: an unescaped `cmd` in a
+// secret would run when the file is sourced.
 function envQuote(v) {
   if (/^[A-Za-z0-9_./:@%+-]*$/.test(v)) return v;
-  return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$/g, "\\$").replace(/\n/g, "\\n").replace(/\r/g, "\\r")}"`;
+  if (!/['\n\r]/.test(v)) return `'${v}'`;
+  return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\$/g, "\\$").replace(/`/g, "\\`").replace(/\n/g, "\\n").replace(/\r/g, "\\r")}"`;
 }
 
 function envBody(args) {

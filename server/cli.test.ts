@@ -71,6 +71,8 @@ describe("R6.1 CLI access", () => {
     const base = { raw_fragment: "", type_aliases: [], status: "saved", family: "secret" } as const;
     store.createEntry({ ...base, value: OPENAI, type: "api key", name: "OpenAI API key", labels: ["proj-a"] } as any);
     store.createEntry({ ...base, value: STRIPE, type: "secret", name: "STRIPE_SECRET", labels: ["proj-a"] } as any);
+    store.createEntry({ ...base, value: 'a`whoami`b $HOME "x"', type: "secret", name: "TICK_VALUE", labels: ["proj-quote"] } as any);
+    store.createEntry({ ...base, value: "it's `id` $HOME", type: "secret", name: "MIXED_VALUE", labels: ["proj-quote"] } as any);
     store.createEntry({ ...base, value: "dup-1-value", type: "token", name: "dup", labels: [] } as any);
     store.createEntry({ ...base, value: "dup-2-value", type: "token", name: "DUP", labels: [] } as any);
     store.saveSettings({ auto_lock_minutes: 0 });
@@ -161,6 +163,10 @@ describe("R6.1 CLI access", () => {
     expect(get.stdout).toBe(STRIPE);
     const dot = await runCli(["env", "--label", "proj-a"], env);
     expect(dot.stdout).toContain(`OPENAI_API_KEY=${OPENAI}`);
+    // Values a shell would act on are quoted so that sourcing the output is inert.
+    const quoted = await runCli(["env", "--label", "proj-quote"], env);
+    expect(quoted.stdout).toContain("TICK_VALUE='a`whoami`b $HOME \"x\"'\n");
+    expect(quoted.stdout).toContain(`MIXED_VALUE="it's \\\`id\\\` \\$HOME"\n`);
     const run = await runCli(["run", "STRIPE_SECRET", "--", process.execPath, "-e", "process.stdout.write(process.env.STRIPE_SECRET)"], env);
     expect(run.code).toBe(0);
     expect(run.stdout).toBe(STRIPE);
