@@ -175,6 +175,24 @@ describe("R6.1 CLI access", () => {
     const bad = await runCli(["get", "STRIPE_SECRET"], { ...env, INDEXARC_TOKEN: "iax_" + "B".repeat(43) });
     expect(bad.code).toBe(4);
     expect(bad.stdout).toBe("");
+    // The token is not sent over plain http to another machine.
+    const remote = await runCli(["status"], { ...env, INDEXARC_URL: "http://192.0.2.10:3000" });
+    expect(remote.code).toBe(2);
+    expect(remote.stderr).toMatch(/https/i);
+    // A read-only CLI token cannot capture, and says what is needed instead.
+    const capture = await runCli(["capture", "note to self"], env);
+    expect(capture.code).toBe(4);
+    expect(capture.stderr).toMatch(/INDEXARC_PAIRING_TOKEN/);
+    // Some other server on the port is not reported as a working IndexArc.
+    const other = http.createServer((_req, res) => { res.statusCode = 404; res.end("nope"); });
+    await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
+    try {
+      const wrong = await runCli(["status"], { ...env, INDEXARC_URL: `http://127.0.0.1:${(other.address() as { port: number }).port}` });
+      expect(wrong.code).toBe(1);
+      expect(wrong.stdout).not.toMatch(/token OK/);
+    } finally {
+      await new Promise<void>((r) => other.close(() => r()));
+    }
     const usage = await runCli(["env"], env);
     expect(usage.code).toBe(2);
     // No token anywhere → "no token" (4), not "cannot reach the app".

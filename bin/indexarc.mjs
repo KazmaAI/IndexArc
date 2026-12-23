@@ -54,6 +54,13 @@ function safeServerUrl(raw) {
   if (parsed.username || parsed.password || parsed.search) {
     throw new CliError("The IndexArc server URL must not embed credentials or query parameters.", EXIT.usage);
   }
+  // The token travels in a header on every request. Plain http is fine on
+  // this machine, and nowhere else unless the user says so.
+  const host = parsed.hostname.replace(/^\[|\]$/g, "");
+  const loopback = host === "localhost" || host === "::1" || /^127\./.test(host);
+  if (parsed.protocol === "http:" && !loopback && process.env.INDEXARC_ALLOW_HTTP !== "1") {
+    throw new CliError("Refusing to send the token over plain http to another machine. Use https, or set INDEXARC_ALLOW_HTTP=1.", EXIT.usage);
+  }
   return parsed.origin;
 }
 
@@ -83,14 +90,15 @@ function readRuntime() {
   }
 }
 
-function pipeRequestRaw(pipePath, method, requestPath, body) {
-  const token = readToken();
+const PIPE_TIMEOUT_MS = 30_000;
+
+function pipeRequestRaw(pipePath, method, requestPath, body, auth) {
   const payload = {
     method,
     url: requestPath,
     headers: {
       host: "127.0.0.1",
-      authorization: `Bearer ${token}`,
+      ...(auth || { authorization: `Bearer ${readToken()}` }),
       ...(body ? { "content-type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : "",
@@ -98,25 +106,50 @@ function pipeRequestRaw(pipePath, method, requestPath, body) {
   return new Promise((resolve, reject) => {
     const socket = net.connect(pipePath);
     let buf = "";
-    const fail = (error) => { socket.destroy(); reject(error); };
-    socket.on("error", fail);
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.destroy();
+      fn(value);
+    };
+    // Without these the promise never settled when the server closed the
+    // pipe early: the process then exited 0 having printed nothing, and
+    // `indexarc run` silently did not run the command.
+    const timer = setTimeout(() => finish(reject, new Error("IndexArc did not answer in time.")), PIPE_TIMEOUT_MS);
+    socket.on("error", (error) => finish(reject, error));
+    socket.on("close", () => finish(reject, new Error("IndexArc closed the connection without an answer.")));
     socket.on("data", (chunk) => {
       buf += chunk.toString("utf8");
       const split = buf.indexOf("\n");
       if (split < 0) return;
-      socket.end();
       let msg;
-      try { msg = JSON.parse(buf.slice(0, split)); } catch (error) { fail(error); return; }
+      try { msg = JSON.parse(buf.slice(0, split)); } catch (error) { finish(reject, error); return; }
       const data = (() => { try { return JSON.parse(msg.bodyText || "{}"); } catch { return {}; } })();
-      resolve({ status: msg.status, data });
+      finish(resolve, { status: msg.status, data });
     });
     socket.write(`${JSON.stringify(payload)}\n`);
   });
 }
 
+const CAPTURE_NEEDS_PAIRING =
+  "Capture writes to the vault, and CLI tokens are read-only. Set INDEXARC_PAIRING_TOKEN to the server's pairing token, or use the capture shortcut in the desktop app.";
+
 async function pipeRequest(pipePath, method, requestPath, body) {
-  const { status, data } = await pipeRequestRaw(pipePath, method, requestPath, body);
+  const capture = requestPath === "/api/cli/capture";
+  const pairing = capture ? (process.env.INDEXARC_PAIRING_TOKEN || "").trim() : "";
+  if (capture && !pairing) throw new CliError(CAPTURE_NEEDS_PAIRING, EXIT.auth);
+  let result;
+  try {
+    result = await pipeRequestRaw(pipePath, method, requestPath, body, pairing ? { "x-indexarc-token": pairing } : undefined);
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw new CliError(`Cannot reach IndexArc: ${error?.message || "no answer"}`);
+  }
+  const { status, data } = result;
   if (status === 423) throw new CliError("The vault is locked. Unlock IndexArc and try again.", EXIT.locked);
+  if (status === 401 && capture) throw new CliError("The pairing token was rejected.", EXIT.auth);
   if (status === 401) throw new CliError("The CLI token was rejected (revoked, or the master password changed). Create a new one in Settings → CLI access.", EXIT.auth);
   if (status >= 400) throw new CliError(data.error || `Request failed (${status})`);
   return data;
@@ -153,6 +186,7 @@ async function api(flags, method, p, body) {
   }
   // Capture writes a triage entry; CLI tokens are read-only (server/auth.ts).
   // Send the pairing token when the user provided one explicitly.
+  if (p === "/api/cli/capture" && !process.env.INDEXARC_PAIRING_TOKEN) throw new CliError(CAPTURE_NEEDS_PAIRING, EXIT.auth);
   if (p === "/api/cli/capture" && process.env.INDEXARC_PAIRING_TOKEN) {
     const url = serverUrl(flags) + p;
     let res;
@@ -277,6 +311,7 @@ const HELP = `IndexArc CLI
   indexarc env NAME… | --label L | --all  print KEY=value lines
   indexarc run NAME… | --label L | --all -- cmd [args…]
       add --app APP [--env ENV] to take the keys of one application
+  indexarc capture TEXT                   add TEXT to the triage inbox (needs INDEXARC_PAIRING_TOKEN)
   indexarc logout                         forget the stored token
 
 Options: --url URL (or INDEXARC_URL). Token: INDEXARC_TOKEN or the login file.
@@ -293,10 +328,13 @@ async function main(argv) {
       console.log(HELP);
       return EXIT.ok;
     case "login": {
+      if (args._[0]) console.error("Note: a token given as an argument stays in your shell history. Prefer `indexarc login` and paste it when asked.");
       const t = args._[0] || (await readStdinLine());
       if (!/^iax_[A-Za-z0-9_-]{43}$/.test(t)) throw new CliError("That does not look like an IndexArc CLI token (iax_…).", EXIT.usage);
-      fs.mkdirSync(path.dirname(tokenFile), { recursive: true });
+      fs.mkdirSync(path.dirname(tokenFile), { recursive: true, mode: 0o700 });
       fs.writeFileSync(tokenFile, t + "\n", { mode: 0o600 });
+      // `mode` only applies when the file is created: tighten an existing one too.
+      try { fs.chmodSync(tokenFile, 0o600); } catch {}
       console.error(`Saved to ${tokenFile}`);
       return EXIT.ok;
     }
@@ -314,7 +352,7 @@ async function main(argv) {
         catch { throw new CliError(`Cannot reach IndexArc at ${pipePath}.`); }
         if (result.status === 423) throw new CliError(`Connected to ${pipePath}, but the vault is locked.`, EXIT.locked);
         if (result.status === 401) throw new CliError(`Connected to ${pipePath}, but the token was rejected.`, EXIT.auth);
-        if (result.status === 400 && /name or id required/i.test(String(result.data?.error || ""))) {
+        if (result.status === 400 && /name or id/i.test(String(result.data?.error || ""))) {
           console.log("Connected to IndexArc; token OK; vault unlocked.");
           return EXIT.ok;
         }
@@ -329,11 +367,18 @@ async function main(argv) {
       if (!res) throw new CliError(`Cannot reach IndexArc at ${url}.`);
       if (res.status === 423) throw new CliError(`Connected to ${url}, but the vault is locked.`, EXIT.locked);
       if (res.status === 401) throw new CliError(`Connected to ${url}, but the token was rejected.`, EXIT.auth);
+      // Only IndexArc answers an empty read with this 400. Any other status
+      // (a 404 or 500 from some other server on that port) is not "OK".
+      const probe = await res.json().catch(() => ({}));
+      if (res.status !== 400 || !/name or id/i.test(String(probe?.error || ""))) {
+        throw new CliError(`${url} answered, but not like IndexArc (status ${res.status}).`);
+      }
       console.log("Connected to IndexArc; token OK; vault unlocked.");
       return EXIT.ok;
     }
     case "capture": {
-      const typed = args._.join(" ").trim();
+      // Text after `--` is taken as written, so it may start with dashes.
+      const typed = [...args._, ...(args.rest || [])].join(" ").trim();
       let text = typed;
       if (!text && !process.stdin.isTTY) {
         const chunks = [];
@@ -352,6 +397,7 @@ async function main(argv) {
       if (!args.flags.id && args._.length !== 1) throw new CliError("Usage: indexarc get NAME (or --id ID)", EXIT.usage);
       const q = args.flags.id ? `id=${encodeURIComponent(args.flags.id)}` : `name=${encodeURIComponent(args._[0])}`;
       const data = await api(args.flags, "GET", `/api/cli/secret?${q}`);
+      if (typeof data.value !== "string") throw new CliError("The server returned no value for that secret.");
       process.stdout.write(data.value + (process.stdout.isTTY ? "\n" : ""));
       return EXIT.ok;
     }
