@@ -1621,11 +1621,8 @@ async function ensureDocGranted(filePath) {
   try { root = getPortableRoot(); } catch { root = ""; }
   const classified = docFiles.classifyDocPath(root, filePath);
   if (!classified.ok) return false;
-  try {
-    if (!fs.statSync(classified.path).isFile()) return false;
-  } catch {
-    return false;
-  }
+  // No disk access before the user answers: an unconfirmed path from the page
+  // is only shown in the dialog. A missing file is reported by the read.
   if (docGrantPromptOpen) return false; // one question at a time
   docGrantPromptOpen = true;
   try {
@@ -2219,7 +2216,7 @@ function quitWithFlush(e, timeoutMs) {
   // flushes its pending emergency snapshot and exits. The vault may live in
   // the install folder, which the next reinstall's uninstaller deletes — this
   // keeps the machine-level copy (%APPDATA%) current.
-  requestRendererFlush(timeoutMs)
+  void requestRendererFlush(timeoutMs)
     .then(() => requestDocsFlush(timeoutMs))
     .then(() => stopBackend(timeoutMs))
     .catch(() => {})

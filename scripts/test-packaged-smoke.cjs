@@ -154,8 +154,12 @@ async function main() {
 async function tamperCheck() {
   const exe = path.join(process.cwd(), "dist-desktop", "win-unpacked", "IndexArc.exe");
   const target = path.join(process.cwd(), "dist-desktop", "win-unpacked", "resources", "app.asar.unpacked", "dist", "server.cjs");
-  if (!fs.existsSync(target)) throw new Error(`tamper target not found: ${target}`);
-  const original = fs.readFileSync(target);
+  let original;
+  try {
+    original = fs.readFileSync(target);
+  } catch {
+    throw new Error(`tamper target not found: ${target}`);
+  }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-packaged-tamper-"));
   const port = await freePort();
   fs.writeFileSync(target, Buffer.concat([original, Buffer.from("\n// tampered\n")]));

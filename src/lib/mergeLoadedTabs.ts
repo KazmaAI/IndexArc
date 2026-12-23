@@ -8,7 +8,31 @@ export function isDefaultNoteTitle(title: string | undefined): boolean {
 /** A note nobody has typed in or named: default title, no text. */
 export function isBlankDefaultNote(tab: ScratchTab): boolean {
   if (tab.title_custom || !isDefaultNoteTitle(tab.title)) return false;
-  return (tab.content || "").replace(/<[^>]*>/g, "").replace(/&nbsp;|\s/g, "") === "";
+  return !hasVisibleText(tab.content || "");
+}
+
+/**
+ * True when the HTML holds any character outside tags, apart from white space
+ * and `&nbsp;`. This is an emptiness test, not a sanitizer: nothing it reads
+ * is rendered. One pass, no regular expression.
+ */
+function hasVisibleText(html: string): boolean {
+  let i = 0;
+  while (i < html.length) {
+    const ch = html[i];
+    if (ch === "<") {
+      const close = html.indexOf(">", i + 1);
+      if (close === -1) return true; // an unclosed "<" is text
+      i = close + 1;
+    } else if (html.startsWith("&nbsp;", i)) {
+      i += 6;
+    } else if (ch.trim() === "") {
+      i += 1;
+    } else {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
