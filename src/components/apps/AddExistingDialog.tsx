@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { normalizeAppName } from "../../../shared/apps";
 import type { VaultEntry } from "../../types";

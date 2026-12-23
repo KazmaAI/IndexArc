@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import React, { act } from "react";
+import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { LibraryTab } from "./LibraryTab";
 import type { LibraryFilter, VaultEntry } from "../types";

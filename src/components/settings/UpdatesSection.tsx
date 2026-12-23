@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw, Download } from "lucide-react";
 import type { Settings } from "../../types";
 import type { TranslationDict } from "../../utils/i18n";

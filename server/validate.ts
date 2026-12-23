@@ -28,15 +28,6 @@ export function isHttpUrl(v: unknown): boolean {
   }
 }
 
-/** fetch() with a hard timeout — never hang the request path. */
-export async function fetchWithTimeout(
-  url: string,
-  init: RequestInit = {},
-  timeoutMs = 60_000
-): Promise<Response> {
-  return fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(timeoutMs) });
-}
-
 /** 408/429/5xx and network-level failures are worth one more try; other 4xx are not. */
 export function isTransientError(e: any): boolean {
   const status = Number(e?.status ?? e?.code);

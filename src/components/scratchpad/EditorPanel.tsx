@@ -20,9 +20,19 @@ import { VaultDocumentSurface } from "../surface/VaultDocumentSurface";
 import { BacklinksPanel } from "../surface/BacklinksPanel";
 import { getPrefixBeforeCaret } from "./usePredictions";
 import { ghostInsertText } from "../../lib/intelligence/TextIntelligenceService";
+import { arabicPlural, type ArabicForms } from "../../utils/plurals";
 import type { SpellContextMenu } from "./useSpellcheck";
 import { normalizeTitle } from "../surface/wikilinks";
 import { htmlToMarkdown } from "../../lib/noteMarkdown";
+
+/** Unit after a count in the note status bar: Arabic needs the count's own form. */
+function unitLabel(count: number, arabic: boolean, forms: ArabicForms, one: string, many: string): string {
+  if (arabic) return arabicPlural(count, forms);
+  return count === 1 ? one : many;
+}
+const AR_WORDS: ArabicForms = { zero: "كلمة", one: "كلمة", two: "كلمتان", few: "كلمات", many: "كلمة", other: "كلمة" };
+const AR_CHARS: ArabicForms = { zero: "حرف", one: "حرف", two: "حرفان", few: "أحرف", many: "حرفًا", other: "حرف" };
+const AR_MINUTES: ArabicForms = { zero: "دقيقة قراءة", one: "دقيقة قراءة", two: "دقيقتا قراءة", few: "دقائق قراءة", many: "دقيقة قراءة", other: "دقيقة قراءة" };
 
 export interface EditorPanelProps {
   active: ScratchTab;
@@ -473,18 +483,18 @@ export function EditorPanel() {
             <div className="flex items-center gap-3">
               <span className="flex items-center gap-1">
                 <strong className="text-white tabular-nums">{activeWordCount}</strong>
-                <span className="opacity-75">{settings?.ui_language === "ar" ? "كلمة" : "words"}</span>
+                <span className="opacity-75">{unitLabel(activeWordCount, settings?.ui_language === "ar", AR_WORDS, "word", "words")}</span>
               </span>
               <span className="opacity-30">•</span>
               <span className="flex items-center gap-1">
                 <strong className="text-white tabular-nums">{activeCharCount}</strong>
-                <span className="opacity-75">{settings?.ui_language === "ar" ? "حرف" : "chars"}</span>
+                <span className="opacity-75">{unitLabel(activeCharCount, settings?.ui_language === "ar", AR_CHARS, "char", "chars")}</span>
               </span>
               <span className="opacity-30">•</span>
               <span className="flex items-center gap-1">
                 <span>~</span>
                 <strong className="text-white tabular-nums">{activeReadingTime}</strong>
-                <span className="opacity-75">{settings?.ui_language === "ar" ? "دقيقة قراءة" : "min read"}</span>
+                <span className="opacity-75">{unitLabel(activeReadingTime, settings?.ui_language === "ar", AR_MINUTES, "min read", "min read")}</span>
               </span>
             </div>
             <div className="flex items-center gap-3">

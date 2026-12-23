@@ -15,7 +15,6 @@ import { envKey, findAppKey, normalizeAppName, normalizeEnvName, sameName } from
 export function entriesRoutes(ctx: RouteContext) {
   const r = Router();
   const { store } = ctx;
-  void ctx;
   // Each candidate in a bulk save can trigger an embedding round-trip —
   // cap the batch so one 2 MB body can't enqueue thousands of them.
   const MAX_SAVE_ITEMS = 200;

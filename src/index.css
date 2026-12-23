@@ -529,7 +529,7 @@ body {
    caused constant GPU load (coil whine) in its `top`-animation form, and
    GPU compositing artifacts (scroll drift + blank lower regions) once
    promoted with will-change: transform. Decorative layers are not worth a
-   rendering-fragile app — background ambience is the Starfield alone. */
+   rendering-fragile app — the flat wall is the only background. */
 
 /* Decorative animations must never run against the user's OS motion
    preference — accessibility, and one less source of continuous GPU load. */
@@ -834,7 +834,7 @@ h1, h2, h3 { letter-spacing: -0.02em; }
 @keyframes contentIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .app-main > * { animation: contentIn 0.26s ease-out both; }
 
-/* The wall is the background. The starfield canvas stays out of the paint. */
+/* The wall is the background. */
 canvas { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {

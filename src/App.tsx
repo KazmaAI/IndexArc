@@ -60,6 +60,7 @@ import { useFeedback } from "./components/feedback/FeedbackProvider";
 import { useSettingsPatch } from "./components/app/useSettingsPatch";
 import { useVault, vaultStore } from "./state/vaultStore";
 import { pickSecretToCopy } from "./components/omnibar/copySecret";
+import { vaultLexicon } from "./lib/intelligence/lexicon";
 import { startupUpdateCheck } from "./components/settings/UpdatesSection";
 import { fill } from "./components/home/DashboardCards";
 
@@ -259,6 +260,7 @@ export default function App() {
   const purgeSecretState = useCallback(() => {
     vaultStore.purgeSecrets();
     purgeScratchpadMirrorOnLock();
+    vaultLexicon.clear();
   }, []);
 
   const handleLockVault = async () => {
@@ -537,8 +539,6 @@ return (
         color: "var(--text)",
       }}
     >
-      {/* Animated Background */}
-
 
       <EncryptMigrationBanner encryptBannerDismissed={encryptBannerDismissed} setEncryptBannerDismissed={setEncryptBannerDismissed} setTab={setTab} t={t} vaultStatus={vaultStatus} />
 

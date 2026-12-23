@@ -127,7 +127,7 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   const lastSnapshotTimeRef = useRef<Record<string, number>>({});
   const updateScrollAffordancesRef = useRef<() => void>(() => {});
   const recomputeSpellRectsRef = useRef<() => void>(() => {});
-  const { cancelPrediction, enablePredictions, ghostCompletion, setCaretPos, setGhostCompletion, togglePredictions, triggerAutocomplete } = usePredictions({ activeIdRef, editorRef, protectedIdsRef });
+  const { cancelPrediction, enablePredictions, ghostCompletion, setGhostCompletion, togglePredictions, triggerAutocomplete } = usePredictions({ activeIdRef, editorRef, protectedIdsRef });
 
   const recordSnapshot = useCallback(
     async (tabId: string, content: string, reason?: string) => {
@@ -253,7 +253,10 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       if (tiptap.isEditable !== want) tiptap.setEditable(want, false);
     } catch {}
   }, [tiptap, activeId, tabs]);
-  const { contextMenu, handleAddToDictionary, handleApplySuggestion, handleIgnoreWord, misspelledWords, onContextMenu, recomputeSpellRects, setContextMenu, spellRects } = useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete });
+  // Stable while the titles are: typing in a note does not rebuild the lexicon.
+  const noteTitlesKey = tabs.map((tab) => tab.title).join("\n");
+  const noteTitles = useMemo(() => (noteTitlesKey ? noteTitlesKey.split("\n") : []), [noteTitlesKey]);
+  const { contextMenu, handleAddToDictionary, handleApplySuggestion, handleIgnoreWord, misspelledWords, onContextMenu, recomputeSpellRects, setContextMenu, spellRects } = useSpellcheck({ active, editorRef, noteTitles, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete });
   useScratchpadSync({ initial, serverLoaded, setActiveId, setArchivedCount, setConflictTab, setSaveFailing, setTabs, tabs, tabsRef });
 
   // setContent is used by external flows (rephrase, undo-rephrase) to replace
@@ -457,9 +460,8 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
           else triggerAutocomplete(getPrefixBeforeCaret(tiptap));
         }
       } catch {}
-      setCaretPos(null);
     },
-    [ghostCompletion, enablePredictions, tiptap, triggerAutocomplete, cancelPrediction, setGhostCompletion, setCaretPos, detectedDir]
+    [ghostCompletion, enablePredictions, tiptap, triggerAutocomplete, cancelPrediction, setGhostCompletion, detectedDir]
   );
   const { addTab, addTabWithTitle, closeTab, commitRename, renameId, renameInputRef, renameValue, reorderTab, setRenameId, setRenameValue, startRename } = useTabActions({ activeId, setActiveId, setDetections, setRephraseUndo, setStatus, setTabs, t, tabs, titleTouched });
 
@@ -541,8 +543,6 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
   }, [addTab]);
   const { canScrollDown, canScrollUp, noteOverflows, scrollEditor } = useScrollAffordances({ active, activeId, bidiMode, editorRef, misspelledWords, noteFontSize, recomputeSpellRects, scratchRootRef, shellRef, updateScrollAffordancesRef });
 
-  // Effective dir attribute for the editor + overlay.
-  const noteDir: "auto" | "ltr" | "rtl" = bidiMode === "auto" ? "auto" : bidiMode;
   const activeCharCount = activePlainText.length;
   const activeWordCount = useMemo(() => activePlainText.trim().split(/\s+/).filter(Boolean).length, [activePlainText]);
   const activeReadingTime = Math.max(1, Math.ceil(activeWordCount / 200));

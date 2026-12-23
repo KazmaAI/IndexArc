@@ -22,7 +22,6 @@ import { isDefaultNoteTitle } from "../../lib/mergeLoadedTabs";
 import { mergeSyncedScratchpadTab } from "../../scratchpadSaveQueue";
 import { CodeBlockView } from "../surface/codeBlockView";
 import { LINK_RE, suggestTitles } from "../surface/wikilinks";
-import { copyTextToClipboard } from "../../lib/clipboard";
 import type { Dispatch, SetStateAction, RefObject } from "react";
 import type { ScratchTab, NoteBidiMode, Settings } from "../../types";
 

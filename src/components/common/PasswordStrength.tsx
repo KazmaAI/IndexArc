@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { PasswordCheck } from "../../../shared/password-policy";
 import type { TranslationDict } from "../../utils/i18n";
 

@@ -2105,10 +2105,6 @@ export class VaultStore {
     return this.readVectors().chunks;
   }
 
-  getRoot() {
-    return this.paths.root;
-  }
-
   // --- Vault-key encryption for scratchpad companion files ---
   // Same envelope as vault.json ({encrypted, salt, iv, authTag, ciphertext}).
   // Plaintext scratchpad files were the biggest at-rest leak: notes are where

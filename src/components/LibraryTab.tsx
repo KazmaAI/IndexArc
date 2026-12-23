@@ -84,7 +84,7 @@ export const LibraryTab: React.FC<LibraryTabProps> = ({
         valueMap.get(entry.value)!.push(entry);
       }
       const foundDuplicates: Array<{ entry: VaultEntry; match: VaultEntry }> = [];
-      for (const [value, entriesWithSameValue] of valueMap.entries()) {
+      for (const entriesWithSameValue of valueMap.values()) {
         if (entriesWithSameValue.length > 1) {
           for (let i = 1; i < entriesWithSameValue.length; i++) {
             foundDuplicates.push({

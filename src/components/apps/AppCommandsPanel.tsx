@@ -1,5 +1,5 @@
 // An application's commands: vault entries of family "command" with this app.
-import React, { useState } from "react";
+import { useState } from "react";
 import { Check, Copy, Edit3, Loader2, Plus, Terminal, Trash2, X } from "lucide-react";
 import type { VaultEntry } from "../../types";
 import { copyTextToClipboard } from "../../lib/clipboard";

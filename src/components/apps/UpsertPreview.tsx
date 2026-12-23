@@ -1,4 +1,3 @@
-import React from "react";
 import type { UpsertReportItem, UpsertStatus } from "./appsApi";
 
 const TONE: Record<UpsertStatus, { fg: string; bg: string }> = {

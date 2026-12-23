@@ -8,9 +8,13 @@ import type { Editor } from "@tiptap/react";
 import { getTranslation } from "../../utils/i18n";
 import { fill } from "../home/DashboardCards";
 import { getPrefixBeforeCaret } from "./usePredictions";
+import { useVault } from "../../state/vaultStore";
+import { vaultLexicon } from "../../lib/intelligence/lexicon";
 
 export interface UseSpellcheckArgs {
   active: ScratchTab;
+  /** Titles of the open notes: their words are not flagged as misspelled. */
+  noteTitles?: string[];
   editorRef: RefObject<HTMLDivElement | null>;
   recomputeSpellRectsRef: RefObject<() => void>;
   setStatus: (msg: string) => void;
@@ -37,7 +41,7 @@ export interface SpellContextMenu {
 const SPELL_BATCH = 120;
 const SPELL_MAX_WORDS = 6000;
 
-export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete }: UseSpellcheckArgs) {
+export function useSpellcheck({ active, editorRef, noteTitles, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete }: UseSpellcheckArgs) {
   const [misspelledWords, setMisspelledWords] = useState<Set<string>>(new Set());
   const [spellRects, setSpellRects] = useState<SpellRect[]>([]);
   const [ignoredWords, setIgnoredWords] = useState<Set<string>>(new Set());
@@ -45,6 +49,19 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
   const spellWorkerRef = useRef<Worker | null>(null);
   const misspelledRef = useRef(misspelledWords);
   misspelledRef.current = misspelledWords;
+  // Project words (application names, key names, labels, note titles) are
+  // never misspellings. The list follows the unlocked vault and is emptied
+  // when it locks (vaultStore.purgeSecrets empties `entries`).
+  const vaultEntries = useVault((s) => s.entries);
+  useEffect(() => {
+    vaultLexicon.hydrate({
+      apps: vaultEntries.map((e) => e.app || "").filter(Boolean),
+      envKeys: vaultEntries.map((e) => e.name || "").filter(Boolean),
+      tags: vaultEntries.flatMap((e) => e.labels || []),
+      noteTitles: noteTitles || [],
+    });
+  }, [vaultEntries, noteTitles]);
+
   // The server keeps a protected note's words away from the public checker.
   const activeIdForSpell = useRef(active?.id || "");
   activeIdForSpell.current = active?.id || "";
@@ -65,6 +82,7 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
       const clean = sanitizeToken(w).trim();
       if (!clean || clean.length <= 1) return false;
       if (ignoredWords.has(clean) || ignoredWords.has(clean.toLowerCase())) return false;
+      if (vaultLexicon.has(clean)) return false;
       return true;
     });
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Search, X, StickyNote, KeyRound, Terminal, Compass, ArrowRight, AppWindow } from "lucide-react";
+import { Search, StickyNote, KeyRound, Terminal, Compass, ArrowRight, AppWindow } from "lucide-react";
 import { VaultEntry, Tab, Settings } from "../types";
 import { getTranslation } from "../utils/i18n";
 import { useDialogA11y } from "../hooks/useDialogA11y";

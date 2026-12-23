@@ -1,3 +1,4 @@
+import { expiryState } from "../../lib/expiry";
 // Calls for the Applications page (server/routes/entries.ts, /apps/*).
 
 export type UpsertStatus = "new" | "update" | "same";
@@ -57,13 +58,11 @@ export async function deleteEntries(ids: string[]): Promise<void> {
 /** Expiry and rotation state, the same rules as server/hygiene.ts. */
 export function hygieneBadge(e: { expires_at?: string; rotate_every_days?: number; last_rotated_at?: string; created_at?: string }, now = Date.now()): "expired" | "expiring" | "rotation_due" | null {
   const DAY = 86_400_000;
-  if (e.expires_at) {
-    const t = Date.parse(e.expires_at);
-    if (Number.isFinite(t)) {
-      if (t <= now) return "expired";
-      if (t - now <= 14 * DAY) return "expiring";
-    }
-  }
+  // One expiry rule for the whole client (src/lib/expiry.ts); the badge warns
+  // two weeks ahead.
+  const expiry = expiryState(e.expires_at, now, 14 * DAY);
+  if (expiry === "expired") return "expired";
+  if (expiry === "soon") return "expiring";
   if (e.rotate_every_days && e.rotate_every_days > 0) {
     const base = Date.parse(e.last_rotated_at || e.created_at || "");
     if (Number.isFinite(base) && base + e.rotate_every_days * DAY <= now) return "rotation_due";

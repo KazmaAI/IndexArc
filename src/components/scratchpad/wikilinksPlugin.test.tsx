@@ -2,7 +2,7 @@
 import { Editor, Extension } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createVaultReferencePlugin, createWikilinksPlugin } from "./useScratchEditor";
+import { createWikilinksPlugin } from "./useScratchEditor";
 
 let editor: Editor | null = null;
 let host: HTMLDivElement | null = null;

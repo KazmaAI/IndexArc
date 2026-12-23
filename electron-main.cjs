@@ -6,12 +6,11 @@ protocol.registerSchemesAsPrivileged([
 const { spawn } = require("child_process");
 const { childEnv } = require("./shared/child-env.cjs");
 const path = require("path");
-const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const crypto = require("crypto");
 const os = require("os");
-const { execSync, execFileSync } = require("child_process");
+const { execFileSync } = require("child_process");
 
 // Absolute System32 paths: a hijacked PATH must never decide which reg.exe,
 // where.exe or powershell.exe runs (Sonar S4036).
@@ -28,7 +27,6 @@ const POWERSHELL_EXE = path.join(SYSTEM32, "WindowsPowerShell", "v1.0", "powersh
 const {
   isArabicToken,
   isLatinToken,
-  stripArabicDiacritics,
   checkArabicWord,
   suggestArabicWord,
   checkEnglishWord,
@@ -46,7 +44,6 @@ const {
 let arSpell = null; // ArabicSpellEngine
 /** @type {ReturnType<typeof loadEnglishEngine>} */
 let enSpell = null; // EnglishSpellEngine (SymSpell)
-let ltService = null; // LanguageTool
 
 function getUserDictPath() {
   try {
@@ -154,7 +151,6 @@ process.on("unhandledRejection", (e) => logCrash("unhandledRejection", e));
 // env only — never this process's env, which Ollama/LanguageTool inherit.
 /** @type {import("electron").UtilityProcess | null} */
 let serverProcess = null;
-let backendPort = 0; // reported by the server once it is listening
 let backendReady = false;
 let captureShortcutReady = false;
 /** @type {Map<number, { resolve: (value: any) => void, timer: NodeJS.Timeout }>} */
@@ -647,10 +643,10 @@ async function installOllama() {
 const ipcTrust = require("./shared/ipc-trust.cjs");
 /** @param {string} url */
 function isAppUrl(url) {
-  // backendPort is 0 unless the server really reported a TCP listener. The
-  // desktop server does not listen, so a fallback to the default port here
-  // would trust whatever else happens to serve http://localhost:<PORT>.
-  return ipcTrust.isAppUrl(url, backendPort);
+  // Port 0: the desktop server has no TCP listener, so no http origin is the
+  // app. Trusting the default port here would trust whatever else happens
+  // to serve http://localhost:<PORT>.
+  return ipcTrust.isAppUrl(url, 0);
 }
 
 /** @param {import("electron").IpcMainInvokeEvent | import("electron").IpcMainEvent} e */
@@ -659,7 +655,7 @@ function isTrustedSender(e) {
   const windows = [];
   if (mainWindow) windows.push(mainWindow);
   if (docWindow) windows.push(docWindow);
-  return ipcTrust.isTrustedSender(e, windows, backendPort);
+  return ipcTrust.isTrustedSender(e, windows, 0);
 }
 
 // Defaults for EVERY webContents, including any created later: no <webview>
@@ -1203,7 +1199,7 @@ function spawnBackend(preferredPort) {
         captureShortcutReady = true;
         const accelerator = process.env.INDEXARC_CAPTURE_SHORTCUT || "CommandOrControl+Alt+Shift+I";
         try {
-          globalShortcut.register(accelerator, () => {
+          const registered = globalShortcut.register(accelerator, () => {
             void Promise.resolve(clipboard.readText()).then((text) => {
               if (!text.trim()) return;
               const body = Buffer.from(JSON.stringify({ text }));
@@ -1213,6 +1209,8 @@ function spawnBackend(preferredPort) {
               }, body).catch(() => {});
             });
           });
+          // false = another application already owns this key combination.
+          if (!registered) console.warn(`[capture] shortcut ${accelerator} is taken by another application; quick capture is off.`);
         } catch (err) {
           console.error("[capture] shortcut failed", err);
         }
@@ -1221,42 +1219,6 @@ function spawnBackend(preferredPort) {
         void verifyAndLoad(mainWindow, false);
       }
       return;
-    }
-    if (msg.type === "listening" && Number.isInteger(msg.port)) {
-      const restarted = backendPort !== 0;
-      backendPort = msg.port;
-      console.log(`[backend] vault server listening on ${backendPort} (pid ${child.pid})`);
-      if (!captureShortcutReady) {
-        captureShortcutReady = true;
-        const accelerator = process.env.INDEXARC_CAPTURE_SHORTCUT || "CommandOrControl+Alt+Shift+I";
-        try {
-          globalShortcut.register(accelerator, () => {
-            void Promise.resolve(clipboard.readText()).then((text) => {
-            if (!text.trim() || !backendPort) return;
-            const body = JSON.stringify({ text });
-            const req = http.request({
-              hostname: "127.0.0.1",
-              port: backendPort,
-              path: "/api/cli/capture",
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "Content-Length": Buffer.byteLength(body),
-                "x-indexarc-token": apiToken,
-              },
-            });
-            req.on("error", () => {});
-            req.end(body);
-            });
-          });
-        } catch (err) {
-          console.error("[capture] shortcut failed", err);
-        }
-      }
-      // After a crash restart, reload the window from the new instance.
-      if (restarted && mainWindow && !mainWindow.isDestroyed()) {
-        void verifyAndLoad(mainWindow, false);
-      }
     }
   });
 
@@ -1293,7 +1255,7 @@ function spawnBackend(preferredPort) {
       app.exit(1);
       return;
     }
-    spawnBackend(backendPort || PORT);
+    spawnBackend(PORT);
   });
 }
 
@@ -1347,54 +1309,6 @@ function waitForServerPort(window, attempts = 0) {
 
 function expectedServerId() {
   return crypto.createHash("sha256").update(apiToken).digest("hex").slice(0, 16);
-}
-
-/**
- * @param {string} url
- * @param {import("electron").BrowserWindow} window
- * @param {number} [attempts]
- */
-function pollServerAndLoad(url, window, attempts = 0) {
-  if (attempts > 120) {
-    console.error("Server failed to start.");
-    app.quit();
-    return;
-  }
-  http
-    .get(`${url}/api/ping`, (res) => {
-      if (res.statusCode === 200) {
-        let body = "";
-        res.on("data", (c) => (body += c));
-        res.on("end", () => {
-          // Identity check: a bare 200 proves nothing — whatever squatted
-          // the port could have answered. Only load content from a server
-          // that proves it holds OUR per-process token.
-          let serverId = null;
-          try {
-            serverId = JSON.parse(body).server_id;
-          } catch {}
-          const expected = expectedServerId();
-          if (!expected || serverId !== expected) {
-            console.error(`[security] Server identity mismatch on ${url} — refusing to load window content.`);
-            dialog.showErrorBox(
-              "IndexArc — server verification failed",
-              "The local vault server could not be verified (another application may be interfering with local ports). The application will close."
-            );
-            app.quit();
-            return;
-          }
-          window.loadURL(url);
-          if (!app.isPackaged) {
-            window.webContents.openDevTools({ mode: "detach" });
-          }
-        });
-      } else {
-        setTimeout(() => pollServerAndLoad(url, window, attempts + 1), 400);
-      }
-    })
-    .on("error", () => {
-      setTimeout(() => pollServerAndLoad(url, window, attempts + 1), 400);
-    });
 }
 
 function createWindow() {

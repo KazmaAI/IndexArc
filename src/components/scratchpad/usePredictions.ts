@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { measureCaretPos } from "./domText";
 import type { RefObject } from "react";
 import type { Editor } from "@tiptap/react";
 import { LruCache } from "../../lib/intelligence/ollamaGhost";
@@ -25,7 +24,6 @@ export function usePredictions({ activeIdRef, editorRef, protectedIdsRef }: UseP
     return localStorage.getItem("indexarc_enable_ghost") !== "false";
   });
   const [ghostCompletion, setGhostCompletion] = useState<string>("");
-  const [caretPos, setCaretPos] = useState<{ top: number; left: number } | null>(null);
   const autocompleteTimerRef = useRef<NodeJS.Timeout | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
@@ -40,7 +38,6 @@ export function usePredictions({ activeIdRef, editorRef, protectedIdsRef }: UseP
     abortRef.current?.abort();
     abortRef.current = null;
     setGhostCompletion("");
-    setCaretPos(null);
   }, []);
 
   const togglePredictions = () => {
@@ -51,13 +48,6 @@ export function usePredictions({ activeIdRef, editorRef, protectedIdsRef }: UseP
       return next;
     });
   };
-
-  const updateCaretPos = useCallback(() => {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const pos = measureCaretPos(editor);
-    setCaretPos(pos);
-  }, []);
 
   const triggerAutocomplete = useCallback((prefixText: string) => {
     cancelPrediction();
@@ -72,10 +62,7 @@ export function usePredictions({ activeIdRef, editorRef, protectedIdsRef }: UseP
 
     if (cacheRef.current.get(cacheKey) !== undefined) {
       const cached = cacheRef.current.get(cacheKey)!;
-      if (cached) {
-        setGhostCompletion(cached);
-        updateCaretPos();
-      }
+      if (cached) setGhostCompletion(cached);
       return;
     }
 
@@ -99,18 +86,17 @@ export function usePredictions({ activeIdRef, editorRef, protectedIdsRef }: UseP
         if (!trimmed || trimmed === cleanPrefix.trim() || trimmed === cleanPrefix.trimStart().trimEnd()) return;
         cacheRef.current.set(cacheKey, comp);
         setGhostCompletion(comp);
-        updateCaretPos();
       } catch {
         // Aborted, stale, unavailable, or malformed predictions are dismissed.
       } finally {
         if (requestSeqRef.current === requestId) abortRef.current = null;
       }
     }, 220);
-  }, [cancelPrediction, protectedIdsRef, activeIdRef, updateCaretPos]);
+  }, [cancelPrediction, protectedIdsRef, activeIdRef]);
 
   useEffect(() => cancelPrediction, [cancelPrediction]);
 
-  return { cancelPrediction, enablePredictions, ghostCompletion, setCaretPos, setGhostCompletion, togglePredictions, triggerAutocomplete };
+  return { cancelPrediction, enablePredictions, ghostCompletion, setGhostCompletion, togglePredictions, triggerAutocomplete };
 }
 
 export { ghostKeyAction };

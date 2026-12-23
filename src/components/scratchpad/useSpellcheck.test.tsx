@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React, { act, useRef } from "react";
-import { Editor, Extension } from "@tiptap/core";
+import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { EditorContent } from "@tiptap/react";
 import { createRoot } from "react-dom/client";
