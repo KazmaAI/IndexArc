@@ -1280,7 +1280,11 @@ export class VaultStore {
       this.touchEmergencySnapshot();
       return true;
     } catch (e: any) {
-      addLog("SECURITY", `Remove password failed (${e?.message || e}) — nothing was decrypted on disk.`);
+      // The verified key may already be installed (it is zeroized just
+      // below). Leaving it in place would keep the vault "unlocked" under an
+      // all-zero key and seal later writes with it — fail closed instead.
+      if (key && this.encryptionKey === key) this.lock();
+      addLog("SECURITY", `Remove password failed (${e?.message || e}).`);
       return false;
     } finally {
       this.setupInProgress = false;
@@ -2829,6 +2833,8 @@ export class VaultStore {
     const archive = this.getScratchpadArchive();
     const newArchive = archive.filter((t: any) => t.id !== tabId);
     this.saveScratchpadArchive(newArchive);
+    // A permanent delete must not leave the note's text in its revisions.
+    if (newArchive.length !== archive.length) this.clearNoteRevisions(tabId);
     return {
       success: true,
       archivedCount: newArchive.length,

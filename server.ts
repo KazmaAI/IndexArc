@@ -415,9 +415,10 @@ process.on("exit", () => {
   watchers.stopAll();
   removeRuntimeFile();
 });
-process.on("SIGINT", () => {
-  watchers.stopAll();
-  process.exit(0);
-});
+// SIGTERM is what `docker stop` sends. Both take the full shutdown path so
+// the pending emergency snapshot is flushed and the record DB is closed.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => shutdown(0));
+}
 
 void startServer();

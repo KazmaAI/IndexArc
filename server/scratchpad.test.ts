@@ -94,6 +94,18 @@ describe("Scratchpad Cold Archive Storage", () => {
     expect(remaining[0].id).toBe("archived1");
   });
 
+  it("a permanent delete also removes the archived note's revisions", () => {
+    store.saveScratchpadArchive([{ id: "gone", title: "Gone", content: "secret text", archived: true }]);
+    store.addNoteRevision({ tabId: "gone", content: "secret text", timestamp: new Date().toISOString() });
+    store.addNoteRevision({ tabId: "kept", content: "other", timestamp: new Date().toISOString() });
+    expect(store.getNoteRevisions("gone").length).toBe(1);
+
+    store.deleteArchivedScratchpadTab("gone");
+    expect(store.getNoteRevisions("gone")).toEqual([]);
+    expect(store.getNoteRevisions("kept").length).toBe(1);
+    expect(fs.readFileSync(paths.noteRevisionsFile, "utf-8")).not.toContain("secret text");
+  });
+
   it("a user-named note keeps title_custom on disk (rename, or named before its first save)", () => {
     store.updateScratchpadTabContent("auto", "<p>first line</p>", undefined, false, "first line");
     expect(store.getScratchpad().find((t: any) => t.id === "auto")?.title_custom).toBeUndefined();
