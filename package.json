@@ -98,7 +98,7 @@
     "express": "^4.21.2",
     "fast-check": "^4.11.0",
     "hash-wasm": "^4.13.0",
-    "jsdom": "^30.0.1",
+    "jsdom": "^31.3.0",
     "lucide-react": "^0.546.0",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "^6.5.438",
