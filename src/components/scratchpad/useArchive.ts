@@ -2,7 +2,8 @@ import { useState, useCallback } from "react";
 import { ScratchTab } from "../../types";
 import { normalizeServerTab } from "../../lib/serverTabs";
 import { uid } from "./noteTabs";
-import { setSyncedScratchpadTabs } from "../../scratchpadSaveQueue";
+import { drainScratchpadSaves, forgetScratchpadTab, getUnsyncedScratchpadTabs, setSyncedScratchpadTabs } from "../../scratchpadSaveQueue";
+import { mergeLoadedTabs } from "../../lib/mergeLoadedTabs";
 import type { Dispatch, SetStateAction } from "react";
 import type { TranslationDict } from "../../utils/i18n";
 import { fill } from "../home/DashboardCards";
@@ -51,6 +52,10 @@ export function useArchive({ activeId, setActiveId, setStatus, setTabs, t, tabs 
     const target = tabs.find((x) => x.id === id);
     if (!window.confirm(fill(t("confirm_archive_note"), { title: target?.title || "Scratch" }))) return;
 
+    // Land queued saves first, so no save for this note fires after the
+    // server has archived it (the content upsert would re-create it as active).
+    await drainScratchpadSaves();
+
     // SERVER FIRST: the server decides (it refuses protected notes). Local
     // state only changes after a confirmed success — an optimistic removal
     // followed by a refusal made the note "disappear then reappear".
@@ -71,19 +76,24 @@ export function useArchive({ activeId, setActiveId, setStatus, setTabs, t, tabs 
       return;
     }
 
-    // Server confirmed: adopt its authoritative active-tab list.
-    const activeTabs: ScratchTab[] = Array.isArray(data.activeTabs)
-      ? data.activeTabs.map((x: any) => normalizeServerTab(x))
-      : tabs.filter((x) => x.id !== id);
-    if (activeTabs.length === 0) {
-      const fresh = { id: uid(), title: "Scratch 1", content: "", archived: false };
-      setTabs([fresh]);
-      setActiveId(fresh.id);
-    } else {
-      setTabs(activeTabs);
-      if (id === activeId || !activeTabs.some((x) => x.id === activeId)) setActiveId(activeTabs[0].id);
-    }
-    setSyncedScratchpadTabs(activeTabs);
+    // Server confirmed: adopt its active-tab list, but keep words typed in
+    // other notes while the request was in flight and tabs it has not seen yet.
+    forgetScratchpadTab(id);
+    const serverTabs: ScratchTab[] | null = Array.isArray(data.activeTabs) ? data.activeTabs.map((x: any) => normalizeServerTab(x)) : null;
+    const unsynced = getUnsyncedScratchpadTabs().filter((x) => x.id !== id);
+    // One placeholder for both updaters below: they must agree on its id.
+    const fresh: ScratchTab = { id: uid(), title: "Scratch 1", content: "", archived: false };
+    const nextTabs = (prev: ScratchTab[]): ScratchTab[] => {
+      const rest = prev.filter((x) => x.id !== id);
+      const merged = serverTabs ? mergeLoadedTabs(serverTabs, rest, unsynced) : rest;
+      return merged.length ? merged : [fresh];
+    };
+    setTabs(nextTabs);
+    setActiveId((current) => {
+      const list = nextTabs(tabs);
+      return current !== id && list.some((x) => x.id === current) ? current : list[0].id;
+    });
+    if (serverTabs) setSyncedScratchpadTabs(serverTabs);
     setArchivedCount(typeof data.archivedCount === "number" ? data.archivedCount : (c) => c + 1);
     if (archivedTabs !== null && target) {
       setArchivedTabs((prev) => [{ ...target, archived: true, archivedAt: Date.now() }, ...(prev || [])]);

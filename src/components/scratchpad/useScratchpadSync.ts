@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { drainScratchpadSaves, setSyncedScratchpadTabs, enqueueScratchpadSave, setScratchpadConflictHandler, setScratchpadFailureHandler, getUnsyncedScratchpadTabs, mergeSyncedScratchpadTab } from "../../scratchpadSaveQueue";
-import { mergeLoadedTabs } from "../../lib/mergeLoadedTabs";
+import { dropUntouchedPlaceholders, mergeLoadedTabs } from "../../lib/mergeLoadedTabs";
 import { ScratchTab } from "../../types";
 import { normalizeServerTab } from "../../lib/serverTabs";
 import { dropLegacyLocalTabs } from "./noteTabs";
@@ -62,7 +62,8 @@ export function useScratchpadSync({ initial, serverLoaded, setActiveId, setArchi
         setSyncedScratchpadTabs(serverTabs);
         if (serverTabs.length) {
           // Keep a name or a paragraph that was typed while this fetch was in flight.
-          const merged = mergeLoadedTabs(serverTabs, tabsRef.current, getUnsyncedScratchpadTabs());
+          const mountIds = initial.current.map((t) => t.id);
+          const merged = mergeLoadedTabs(serverTabs, dropUntouchedPlaceholders(tabsRef.current, mountIds), dropUntouchedPlaceholders(getUnsyncedScratchpadTabs(), mountIds));
           setTabs(merged);
           for (const m of merged) {
             const s = serverTabs.find((x) => x.id === m.id);

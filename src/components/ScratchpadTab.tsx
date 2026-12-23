@@ -485,14 +485,32 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tabId: archivedMatch.id }),
       });
-      if (response.ok) { setActiveId(archivedMatch.id); return; }
+      if (response.ok) {
+        // The restored note must be in `tabs` before it becomes active: an
+        // active id with no tab showed a blank editor and dropped the typing.
+        const data = await response.json().catch(() => null);
+        const restored: ScratchTab = { ...archivedMatch, ...(data?.restoredTab || {}), archived: false };
+        setTabs((prev) => (prev.some((tab) => tab.id === restored.id) ? prev : [...prev, restored]));
+        setArchivedCount((count) => Math.max(0, count - 1));
+        setActiveId(restored.id);
+        return;
+      }
     }
     addTabWithTitle(title);
-  }, [addTabWithTitle, archivedTabs, setActiveId]);
+  }, [addTabWithTitle, archivedTabs, setActiveId, setArchivedCount]);
   openWikilinkRef.current = (title) => { void openWikilink(title); };
 
   useEffect(() => {
+    let retry: ReturnType<typeof setTimeout> | null = null;
     const onRequested = () => {
+      if (retry) clearTimeout(retry);
+      retry = null;
+      // Until the server's notes are in, only the placeholder tab exists, so
+      // "open or create" always created — a second daily note on every use.
+      if (!serverLoaded.current) {
+        retry = setTimeout(onRequested, 100);
+        return;
+      }
       const request = takePendingScratchpadNote();
       if (!request) return;
       if (request.title.trim()) void openWikilink(request.title);
@@ -500,7 +518,10 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
     };
     window.addEventListener(OPEN_OR_CREATE_NOTE_EVENT, onRequested);
     onRequested();
-    return () => window.removeEventListener(OPEN_OR_CREATE_NOTE_EVENT, onRequested);
+    return () => {
+      if (retry) clearTimeout(retry);
+      window.removeEventListener(OPEN_OR_CREATE_NOTE_EVENT, onRequested);
+    };
   }, [addTab, openWikilink]);
 
   // Choosing an application shows only its notes; one with none yet
