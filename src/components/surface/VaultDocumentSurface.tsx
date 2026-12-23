@@ -29,6 +29,7 @@ export function VaultDocumentSurface({
   formatLabel,
   text,
   lens,
+  labels: labelOverrides,
   onLens,
   canEdit,
   editing,
@@ -44,6 +45,8 @@ export function VaultDocumentSurface({
   canEdit: boolean;
   editing: boolean;
   onEnableEditing?: () => void;
+  /** Translated chrome text; anything left out falls back to English. */
+  labels?: Partial<SurfaceLabels>;
   children?: ReactNode;
 }) {
   const counts = countText(text);
@@ -55,6 +58,7 @@ export function VaultDocumentSurface({
     chars: "chars",
     rich: "Rich",
     source: "Source",
+    ...labelOverrides,
   };
   return (
     <section className="vault-document-surface">

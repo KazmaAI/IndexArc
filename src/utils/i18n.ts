@@ -756,6 +756,17 @@ export interface TranslationDict {
   palette_copy_need_query: string;
   palette_copy_no_match: string;
   palette_copy_ambiguous: string;
+  surface_viewing: string;
+  surface_enable_editing: string;
+  surface_lines: string;
+  surface_chars: string;
+  backlinks_title: string;
+  palette_cmd_today: string;
+  palette_cmd_new: string;
+  palette_cmd_copy_secret: string;
+  palette_cmd_scan_env: string;
+  palette_cmd_ask: string;
+  scratchpad_tabs: string;
   save_failed: string;
   more_count: string;
   toast_name_required: string;
@@ -1720,6 +1731,17 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     palette_copy_need_query: "Type part of the secret's name first.",
     palette_copy_no_match: "No matching secret.",
     palette_copy_ambiguous: "{count} secrets match. Type more of the name.",
+    surface_viewing: "Viewing",
+    surface_enable_editing: "Enable disk editing",
+    surface_lines: "lines",
+    surface_chars: "chars",
+    backlinks_title: "Backlinks ({count})",
+    palette_cmd_today: "Today's Daily Note",
+    palette_cmd_new: "New Note",
+    palette_cmd_copy_secret: "Copy Secret",
+    palette_cmd_scan_env: "Scan `.env` / Paste",
+    palette_cmd_ask: "Ask Ollama / AI",
+    scratchpad_tabs: "Notes",
     save_failed: "Save failed",
     more_count: "+{n} more",
     toast_name_required: "Name is required",
@@ -2682,6 +2704,17 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     palette_copy_need_query: "اكتب جزءًا من اسم السر أولًا.",
     palette_copy_no_match: "لا يوجد سر مطابق.",
     palette_copy_ambiguous: "{count} أسرار مطابقة. اكتب المزيد من الاسم.",
+    surface_viewing: "عرض",
+    surface_enable_editing: "تفعيل التعديل على القرص",
+    surface_lines: "أسطر",
+    surface_chars: "أحرف",
+    backlinks_title: "روابط واردة ({count})",
+    palette_cmd_today: "ملاحظة اليوم",
+    palette_cmd_new: "ملاحظة جديدة",
+    palette_cmd_copy_secret: "نسخ سر",
+    palette_cmd_scan_env: "فحص ملف ‎.env‎ / لصق",
+    palette_cmd_ask: "اسأل Ollama / الذكاء الاصطناعي",
+    scratchpad_tabs: "الملاحظات",
     save_failed: "فشل الحفظ",
     more_count: "+{n} أخرى",
     toast_name_required: "الاسم مطلوب",

@@ -6,17 +6,20 @@ export function BacklinksPanel({
   notes,
   title,
   onOpen,
+  label,
 }: {
   notes: NoteRef[];
   title: string;
   onOpen: (title: string) => void;
+  /** Translated heading with a `{count}` placeholder. */
+  label?: string;
 }) {
   const [open, setOpen] = useState(true);
   const links = useDebouncedBacklinks(notes, title, open);
   return (
     <section>
       <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
-        Backlinks ({links.length})
+        {(label || "Backlinks ({count})").replace("{count}", String(links.length))}
       </button>
       {open && (
         <ul>

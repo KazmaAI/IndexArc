@@ -32,7 +32,7 @@ export function NoteTabStrip({ activeId, addTab, archiveTab, closeTab, commitRen
   return (
     <>
       {/* Internal tabs — unified pill strip */}
-      <div className="scratchpad-tab-strip flex items-center gap-1.5 flex-wrap" role="tablist" aria-label={t("scratchpad_tabs" as any) || "Notes"}>
+      <div className="scratchpad-tab-strip flex items-center gap-1.5 flex-wrap" role="tablist" aria-label={t("scratchpad_tabs")}>
         {filter && (
           <>
             {filter}

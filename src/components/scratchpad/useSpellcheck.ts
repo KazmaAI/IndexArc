@@ -33,6 +33,10 @@ export interface SpellContextMenu {
   loading: boolean;
 }
 
+/** Words per spellcheck request, and the most one note sends in a pass. */
+const SPELL_BATCH = 120;
+const SPELL_MAX_WORDS = 6000;
+
 export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setStatus, settings, tiptap, triggerAutocomplete }: UseSpellcheckArgs) {
   const [misspelledWords, setMisspelledWords] = useState<Set<string>>(new Set());
   const [spellRects, setSpellRects] = useState<SpellRect[]>([]);
@@ -99,10 +103,16 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
         if (!cancelled) setMisspelledWords((prev) => (prev.size ? new Set<string>() : prev));
         return;
       }
-      if (words.length > 120) words.splice(120);
+      // The whole note is checked, in batches. A single capped batch meant a
+      // long note was only ever checked up to its first 120 distinct words.
       try {
-        const bad = await checkWords(words);
-        if (!cancelled) setMisspelledWords(new Set(bad));
+        const bad = new Set<string>();
+        for (let i = 0; i < words.length && i < SPELL_MAX_WORDS && !cancelled; i += SPELL_BATCH) {
+          for (const w of await checkWords(words.slice(i, i + SPELL_BATCH))) bad.add(w);
+          // Show what is known so far: the top of the note first.
+          if (!cancelled) setMisspelledWords(new Set(bad));
+        }
+        if (!cancelled && !words.length) setMisspelledWords(new Set<string>());
       } catch {}
     };
     if (spellWorkerRef.current) {

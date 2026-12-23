@@ -143,8 +143,17 @@ export function useScratchpadSync({ initial, serverLoaded, setActiveId, setArchi
             : [];
           if (!serverTabs.length) return;
           const before = new Set(tabsRef.current.map((t) => t.id));
+          // Which notes hold words the server has not seen is decided against
+          // the OLD mirror, before the fresh server copy replaces it. Only
+          // those (and tabs the server does not know) are merged as local
+          // state: an already-saved local copy must not beat a newer server
+          // copy and then be saved back over it.
+          const unsynced = getUnsyncedScratchpadTabs();
+          const unsyncedIds = new Set(unsynced.map((t) => t.id));
+          const serverIds = new Set(serverTabs.map((t) => t.id));
+          const localEdits = tabsRef.current.filter((t) => unsyncedIds.has(t.id) || !serverIds.has(t.id));
           setSyncedScratchpadTabs(serverTabs);
-          const merged = mergeLoadedTabs(serverTabs, tabsRef.current, getUnsyncedScratchpadTabs());
+          const merged = mergeLoadedTabs(serverTabs, localEdits, unsynced);
           setTabs(merged);
           const added = merged.find((t) => !before.has(t.id));
           if (added) setActiveId(added.id);

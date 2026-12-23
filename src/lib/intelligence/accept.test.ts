@@ -25,3 +25,15 @@ describe("ghost text keyboard", () => {
     expect(service.current()).toBe("");
   });
 });
+
+describe("ghostInsertText", () => {
+  it("adds one space only when neither side has one", async () => {
+    const { ghostInsertText } = await import("./TextIntelligenceService");
+    expect(ghostInsertText("the quick", "brown fox")).toBe(" brown fox");
+    expect(ghostInsertText("the quick ", "brown fox")).toBe("brown fox");
+    expect(ghostInsertText("the quick", " brown fox")).toBe(" brown fox");
+    expect(ghostInsertText("line one\n", "next")).toBe("next");
+    expect(ghostInsertText("", "start")).toBe("start");
+    expect(ghostInsertText("anything", "")).toBe("");
+  });
+});

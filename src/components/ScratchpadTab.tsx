@@ -24,7 +24,7 @@ import { CompareModal } from "./scratchpad/CompareModal";
 import { useArchive } from "./scratchpad/useArchive";
 import { useNoteProtection } from "./scratchpad/useNoteProtection";
 import { getPrefixBeforeCaret, usePredictions } from "./scratchpad/usePredictions";
-import { acceptGhost, ghostKeyAction } from "../lib/intelligence/TextIntelligenceService";
+import { acceptGhost, ghostInsertText, ghostKeyAction } from "../lib/intelligence/TextIntelligenceService";
 import { normalizeTitle } from "./surface/wikilinks";
 import { useNoteHistory } from "./scratchpad/useNoteHistory";
 import { useTabActions } from "./scratchpad/useTabActions";
@@ -446,12 +446,12 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       if (!view) return;
       try {
         if (action === "all") {
-          view.dispatch(view.state.tr.insertText(" " + ghostCompletion));
+          view.dispatch(view.state.tr.insertText(ghostInsertText(getPrefixBeforeCaret(tiptap), ghostCompletion)));
           cancelPrediction();
           triggerAutocomplete(getPrefixBeforeCaret(tiptap));
         } else {
           const { taken, rest } = acceptGhost(ghostCompletion, "word");
-          view.dispatch(view.state.tr.insertText(taken));
+          view.dispatch(view.state.tr.insertText(ghostInsertText(getPrefixBeforeCaret(tiptap), taken)));
           cancelPrediction();
           if (rest) setGhostCompletion(rest);
           else triggerAutocomplete(getPrefixBeforeCaret(tiptap));
@@ -480,11 +480,19 @@ export const ScratchpadTab: React.FC<{ settings: Settings | null }> = ({ setting
       } catch { /* create a new note when archive cannot be read */ }
     }
     if (archivedMatch) {
-      const response = await fetch("/api/scratchpad/restore-tab", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tabId: archivedMatch.id }),
-      });
+      let response: Response | null = null;
+      try {
+        response = await fetch("/api/scratchpad/restore-tab", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tabId: archivedMatch.id }),
+        });
+      } catch {
+        // Unreachable server: leave the archived note alone and do not create
+        // a second note with the same name on top of it.
+        setStatus(t("scratchpad_archive_failed" as any) || "Could not restore the archived note.");
+        return;
+      }
       if (response.ok) {
         // The restored note must be in `tabs` before it becomes active: an
         // active id with no tab showed a blank editor and dropped the typing.

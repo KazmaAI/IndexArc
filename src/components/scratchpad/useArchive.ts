@@ -133,6 +133,25 @@ export function useArchive({ activeId, setActiveId, setStatus, setTabs, t, tabs 
 
   const deleteArchivedTab = async (id: string, title?: string) => {
     if (!window.confirm(fill(t("confirm_delete_archived_note"), { title: title || t("untitled") }))) return;
+
+    // SERVER FIRST, like archive and delete: the note only leaves the list
+    // once the server has removed it. The old optimistic removal ignored a
+    // failed request, so the note silently came back on the next load.
+    try {
+      const res = await fetch("/api/scratchpad/delete-archived", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tabId: id }),
+      });
+      if (!res.ok) {
+        setStatus(t("scratchpad_close_failed"));
+        return;
+      }
+    } catch {
+      setStatus(t("scratchpad_close_failed"));
+      return;
+    }
+
     if (archivedTabs !== null) {
       setArchivedTabs((prev) => (prev ? prev.filter((x) => x.id !== id) : null));
     }
@@ -140,14 +159,6 @@ export function useArchive({ activeId, setActiveId, setStatus, setTabs, t, tabs 
     if (previewArchivedTab?.id === id) {
       setPreviewArchivedTab(null);
     }
-
-    try {
-      await fetch("/api/scratchpad/delete-archived", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tabId: id }),
-      });
-    } catch {}
   };
 
   return { archiveTab, archivedCount, archivedTabs, deleteArchivedTab, loadingArchived, previewArchivedTab, restoreTab, setArchivedCount, setPreviewArchivedTab, showArchived, toggleShowArchived };

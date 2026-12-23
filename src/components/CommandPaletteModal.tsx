@@ -66,11 +66,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   );
 
   const commandActions = [
-    { id: "palette-today", label: "Today's Daily Note", command: "today" as PaletteCommand, icon: <StickyNote className="w-4 h-4" /> },
-    { id: "palette-new", label: "New Note", command: "new" as PaletteCommand, icon: <StickyNote className="w-4 h-4" /> },
-    { id: "palette-copy-secret", label: "Copy Secret", command: "copy-secret" as PaletteCommand, icon: <KeyRound className="w-4 h-4" /> },
-    { id: "palette-scan-env", label: "Scan `.env` / Paste", command: "scan-env" as PaletteCommand, icon: <Terminal className="w-4 h-4" /> },
-    { id: "palette-ask", label: "Ask Ollama / AI", command: "ask" as PaletteCommand, icon: <Search className="w-4 h-4" /> },
+    { id: "palette-today", label: t("palette_cmd_today"), command: "today" as PaletteCommand, icon: <StickyNote className="w-4 h-4" /> },
+    { id: "palette-new", label: t("palette_cmd_new"), command: "new" as PaletteCommand, icon: <StickyNote className="w-4 h-4" /> },
+    { id: "palette-copy-secret", label: t("palette_cmd_copy_secret"), command: "copy-secret" as PaletteCommand, icon: <KeyRound className="w-4 h-4" /> },
+    { id: "palette-scan-env", label: t("palette_cmd_scan_env"), command: "scan-env" as PaletteCommand, icon: <Terminal className="w-4 h-4" /> },
+    { id: "palette-ask", label: t("palette_cmd_ask"), command: "ask" as PaletteCommand, icon: <Search className="w-4 h-4" /> },
   ];
 
   const filteredEntries = useMemo(() => {
@@ -170,6 +170,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             onKeyDown={handleKeyDown}
             placeholder={t("palette_search_placeholder")}
             aria-label={t("palette_dialog_label")}
+            role="combobox"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            aria-controls="palette-results"
+            aria-activedescendant={`palette-opt-${selectedIndex}`}
             dir="auto"
             className="w-full bg-transparent text-base focus:outline-none"
             style={{ color: "var(--text)" }}
@@ -186,7 +191,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         </div>
 
         {/* Results Body */}
-        <div className="p-2 max-h-[60vh] overflow-y-auto custom-scrollbar space-y-3">
+        <div id="palette-results" role="listbox" aria-label={t("palette_dialog_label")} className="p-2 max-h-[60vh] overflow-y-auto custom-scrollbar space-y-3">
           {/* Quick Navigation Commands */}
           {showNav && (
             <div>
@@ -198,6 +203,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   <button
                     key={action.id}
                     type="button"
+                    id={`palette-opt-${i}`}
+                    role="option"
+                    aria-selected={selectedIndex === i}
                     onClick={() => activate(i)}
                     className="w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-3 text-xs transition-all hover:bg-[var(--bg-hover)]"
                     style={{
@@ -223,7 +231,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               {commandActions.map((action, i) => {
                 const flatIndex = visibleNavActions.length + i;
                 return (
-                  <button key={action.id} type="button" onClick={() => activate(flatIndex)} className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs hover:bg-[var(--bg-hover)]" style={{ color: "var(--text)", background: selectedIndex === flatIndex ? "var(--bg-hover)" : "transparent" }}>
+                  <button key={action.id} type="button" id={`palette-opt-${flatIndex}`} role="option" aria-selected={selectedIndex === flatIndex} onClick={() => activate(flatIndex)} className="w-full text-left px-3 py-2 rounded-xl flex items-center gap-2.5 text-xs hover:bg-[var(--bg-hover)]" style={{ color: "var(--text)", background: selectedIndex === flatIndex ? "var(--bg-hover)" : "transparent" }}>
                     {action.icon}<span>{action.label}</span>
                   </button>
                 );
@@ -238,7 +246,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 {filteredScratchpad.map((note, i) => {
                   const flatIndex = paletteActionCount + i;
                   return (
-                    <button key={note.id} type="button" onClick={() => activate(flatIndex)} className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-[var(--bg-hover)]" style={{ color: "var(--text)", background: selectedIndex === flatIndex ? "var(--bg-hover)" : "transparent" }}>
+                    <button key={note.id} type="button" id={`palette-opt-${flatIndex}`} role="option" aria-selected={selectedIndex === flatIndex} onClick={() => activate(flatIndex)} className="w-full text-left px-3 py-2 rounded-xl text-xs hover:bg-[var(--bg-hover)]" style={{ color: "var(--text)", background: selectedIndex === flatIndex ? "var(--bg-hover)" : "transparent" }}>
                       <div className="flex items-center gap-2" dir="auto"><StickyNote className="w-4 h-4 shrink-0" /><span className="font-medium truncate">{note.title}</span></div>
                       {note.snippet && <div className="truncate max-w-md mt-1" dir="auto" style={{ color: "var(--text-muted)" }}>{note.snippet}</div>}
                     </button>
@@ -274,6 +282,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                     <button
                       key={entry.id}
                       type="button"
+                      id={`palette-opt-${flatIndex}`}
+                      role="option"
+                      aria-selected={selectedIndex === flatIndex}
                       onClick={() => activate(flatIndex)}
                       className="w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 transition-all hover:bg-[var(--bg-hover)] group"
                       style={{

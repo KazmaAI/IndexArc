@@ -124,7 +124,11 @@ export default function App() {
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
 
   useEffect(() => {
-    if (!cmdPaletteOpen) return;
+    // The palette's copy of every note's text lives only while it is open.
+    if (!cmdPaletteOpen) {
+      setScratchpadTabs([]);
+      return;
+    }
     let cancelled = false;
     void fetch("/api/scratchpad")
       .then((response) => (response.ok ? response.json() : { tabs: [] }))
@@ -462,6 +466,19 @@ export default function App() {
     }
   };
   const { clarify, clarifyFamily, clarifyName, clarifyType, clarifyValue, openClarify, setClarify, setClarifyFamily, setClarifyName, setClarifyType, setClarifyValue, submitClarify } = useClarify({ fetchAll, showToast, t });
+
+  // App stays mounted behind the lock screen, so component state that holds
+  // note text or a secret (the palette's note list, the Ask question, the
+  // value being clarified) is dropped on every lock, whichever path locked.
+  const lockedNow = !!vaultStatus?.is_locked;
+  useEffect(() => {
+    if (!lockedNow) return;
+    setCmdPaletteOpen(false);
+    setScratchpadTabs([]);
+    setQuery("");
+    setClarify(null);
+    setClarifyValue("");
+  }, [lockedNow, setClarify, setClarifyValue]);
   const { bulkDeleteEntries, deleteEntry, saveEntryUpdate } = useEntryActions({ fetchAll, setAttention, setEntries, showConfirm, showToast, t });
   const { saveSettings, warmOllama } = useSettingsActions({ fetchAll, setSettings, settings, settingsDirtyRef, showToast, t });
   const { applyScanSession, discardScanSession, handleFolderScan, loadFsDir, patchScanCandidate, pickFolder, setAllDecisions } = useFolderScanActions({ fetchAll, folderPath, folderUseAi, folderWatch, scanSession, setApplyingScan, setFolderPath, setFsBrowserOpen, setFsEntries, setFsError, setFsLoading, setFsParent, setFsPath, setScanSession, setScanning, setTab, showConfirm, showToast, t });
@@ -482,7 +499,7 @@ export default function App() {
       },
       { id: "settings", label: t("tab_settings"), icon: <SettingsIcon className="w-4 h-4" /> },
     ],
-    [attention.length, scanSession, t]
+    [attention.length, candidates.length, scanSession, t]
   );
 
   // Encrypted-by-default: a brand-new vault is unusable until a master
