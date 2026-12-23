@@ -42,7 +42,7 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@napi-rs/canvas": "0.1.80",
+    "@napi-rs/canvas": "1.2.1",
     "cspell-lib": "^10.7.0",
     "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
