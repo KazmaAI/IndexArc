@@ -72,6 +72,7 @@ export function entriesRoutes(ctx: RouteContext) {
       sendSSE("entries-changed", { action: "save" });
       res.json({ entry });
     } catch (e: any) {
+      addLog("ERROR", `POST /api/entries/save → ${e?.message || e}`);
       res.status(500).json({ error: "Internal server error" });
     }
   });

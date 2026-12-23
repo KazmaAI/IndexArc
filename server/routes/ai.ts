@@ -341,6 +341,8 @@ export function aiRoutes(ctx: RouteContext) {
       );
       res.json(result);
     } catch (e: any) {
+      // The message only: a query can quote a secret, so it is never logged.
+      addLog("ERROR", `POST /api/ask → ${e?.message || e}`);
       res.status(500).json({ error: "Internal server error" });
     }
   });

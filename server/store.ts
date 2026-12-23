@@ -963,6 +963,11 @@ export class VaultStore {
     } catch {}
     this.encryptionKey = null;
     this.encryptionSaltHex = null;
+    // The row-checksum key is derived from the vault key: it goes too.
+    try {
+      this._rowMacCache?.derived.fill(0);
+    } catch {}
+    this._rowMacCache = null;
     this.lockEpoch++;
     // Purge ALL decrypted caches — entries, settings (API keys), folders,
     // notes. A locked vault serves nothing from memory.
@@ -992,6 +997,12 @@ export class VaultStore {
     this.encryptionSaltHex = salt;
     this.encryptionKdf = currentKdf();
     this.setupInProgress = true;
+    // Plaintext copies of the companion files, read up front. If any step
+    // below fails they are written back, so a failed setup leaves the vault
+    // exactly as it was instead of half encrypted under a key that the header
+    // cannot re-derive (or with a plaintext notes file that an encrypted
+    // vault refuses to read, which looked like every note had vanished).
+    const before: { scratch?: any[]; archive?: any[]; revs?: any; sessions?: any[] } = {};
     try {
       this.writeVault(vault);
       this.writeVectors(vectors);
@@ -1002,17 +1013,16 @@ export class VaultStore {
     }
 
     // Eagerly pull the companion files into the encrypted envelope (they were
-    // plaintext until this point).
-    try { this.saveScratchpad(this.getScratchpad(), { force: true }); } catch {}
-    try { this.saveScratchpadArchive(this.getScratchpadArchive()); } catch {}
-    try {
-      const revs = this.readProtectedJson<any>(this.paths.noteRevisionsFile, {
-        version: 1,
-        revisions: {},
-      });
-      this.writeProtectedJson(this.paths.noteRevisionsFile, revs);
-    } catch {}
-    try { this.writeSessions(this.listScanSessions()); } catch {}
+    // plaintext until this point). All four are read before any is written,
+    // and a failure in either half aborts the setup.
+    before.scratch = this.getScratchpad();
+    before.archive = this.getScratchpadArchive();
+    before.revs = this.readProtectedJson<any>(this.paths.noteRevisionsFile, { version: 1, revisions: {} });
+    before.sessions = this.listScanSessions();
+    this.saveScratchpad(before.scratch, { force: true });
+    this.saveScratchpadArchive(before.archive);
+    this.writeProtectedJson(this.paths.noteRevisionsFile, before.revs);
+    this.writeSessions(before.sessions);
     // The vault is now encrypted at rest — every PLAINTEXT copy that existed
     // a moment ago is a liability, but destroying the only recovery path in
     // the same operation that changes credentials is how a hostile or
@@ -1021,6 +1031,10 @@ export class VaultStore {
     // and delete them only after the new state is VERIFIED (successful
     // unlock ≥24h later). See clearPlaintextGrace / SECURITY.md.
     this.setEncryptionExpected(true);
+    } catch (e: any) {
+      this.rollbackFailedSetup(key, vault, vectors, before);
+      addLog("SECURITY", `Set password failed (${e?.message || e}) — the vault was left unencrypted.`);
+      throw new Error("Could not encrypt the vault. Nothing was changed; try again.");
     } finally {
       this.setupInProgress = false;
     }
@@ -1028,6 +1042,69 @@ export class VaultStore {
     // Synchronous (not debounced): the moment encryption turns on is the
     // moment a ciphertext snapshot must exist, before anything else happens.
     this.flushEmergencySnapshot();
+  }
+
+  /** Undo a setupPassword that failed part-way: back to plaintext, no key. */
+  private rollbackFailedSetup(
+    key: Buffer,
+    vault: VaultFile,
+    vectors: VectorsFile,
+    before: { scratch?: any[]; archive?: any[]; revs?: any; sessions?: any[] },
+  ): void {
+    const attempt = (fn: () => void) => {
+      try {
+        fn();
+      } catch (e: any) {
+        addLog("ERROR", `Set-password rollback step failed: ${e?.message || e}`);
+      }
+    };
+    // Same shape as an explicit remove-password: rows are opened while the
+    // key is still live (some may already be sealed, some still plaintext),
+    // then everything is written back without it.
+    let v2 = true;
+    let plainRows: (readonly [RecordTable, (readonly [RecordRow, unknown])[]])[] | null = null;
+    attempt(() => {
+      v2 = this.isV2();
+      if (v2 && this.db().exists()) {
+        plainRows = RECORD_TABLES.map((table) => [table, this.db().all(table).map((r) => [r, this.openRow(table, r, key, true)] as const)] as const);
+      }
+    });
+    if (this.encryptionKey === key) this.encryptionKey = null;
+    this.encryptionSaltHex = null;
+    this.encryptionKdf = null;
+    this._rowMacCache = null;
+    try {
+      key.fill(0);
+    } catch {}
+    attempt(() => atomicWrite(this.paths.vaultFile, JSON.stringify(v2 ? { version: 2, storage: STORAGE_V2, entries: [] } : vault, null, 2)));
+    this._encEnabledCache = null;
+    if (v2) {
+      const rows = plainRows as (readonly [RecordTable, (readonly [RecordRow, unknown])[]])[] | null;
+      if (rows) {
+        attempt(() => {
+          const db = this.db();
+          db.tx(() => {
+            for (const [table, list] of rows) {
+              db.replaceAll(table, list.map(([r, obj]) => this.sealRow(table, r.id, r.entry_id, obj, null)));
+            }
+            this.writeKeyState();
+          });
+        });
+      }
+    } else {
+      attempt(() => atomicWrite(this.paths.vectorsFile, JSON.stringify(vectors)));
+    }
+    attempt(() => this.recordIntegrity(this.paths.vaultFile));
+    const plain = (file: string, value: unknown) =>
+      attempt(() => {
+        atomicWrite(file, JSON.stringify(value, null, 2));
+        this.recordIntegrity(file);
+      });
+    if (before.scratch) plain(this.paths.scratchpadFile, { version: 2, tabs: before.scratch });
+    if (before.archive) plain(this.paths.scratchpadArchiveFile, { version: 1, tabs: before.archive });
+    if (before.revs) plain(this.paths.noteRevisionsFile, before.revs);
+    if (before.sessions) plain(this.paths.scanSessionsFile, { version: 1, sessions: before.sessions });
+    this.clearCache();
   }
 
   // ── Encryption grace period (ransom recoverability) ──────────────────────
@@ -1451,7 +1528,7 @@ export class VaultStore {
     return !header || header.storage === STORAGE_V2;
   }
 
-  private _rowMacCache: { key: Buffer; mac: (table: RecordTable, id: string, tag: Buffer) => Buffer } | null = null;
+  private _rowMacCache: { key: Buffer; derived: Buffer; mac: (table: RecordTable, id: string, tag: Buffer) => Buffer } | null = null;
 
   /** Keyed MAC for the row checksum (RecordDb "rowsum"); null without a key. */
   private rowMac(): ((table: RecordTable, id: string, tag: Buffer) => Buffer) | null {
@@ -1459,7 +1536,7 @@ export class VaultStore {
     if (!key) return null;
     if (this._rowMacCache?.key !== key) {
       const k = Buffer.from(crypto.hkdfSync("sha256", key, Buffer.alloc(0), "indexarc:rowsum:v1", 32));
-      this._rowMacCache = { key, mac: (table, id, tag) => crypto.createHmac("sha256", k).update(`${table} ${id} `).update(tag).digest() };
+      this._rowMacCache = { key, derived: k, mac: (table, id, tag) => crypto.createHmac("sha256", k).update(`${table} ${id} `).update(tag).digest() };
     }
     return this._rowMacCache.mac;
   }
