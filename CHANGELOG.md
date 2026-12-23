@@ -9,28 +9,6 @@ Commit messages follow the convention in
 
 ## [Unreleased]
 
-### Security
-- The desktop window no longer treats `http://localhost:<port>` as the app. The embedded server
-  has no TCP listener, so only `indexarc://app` may reach the preload bridge.
-- `languagetool.jar` is no longer picked up from the folder the app was started in.
-- API keys supplied through environment variables are not written into `settings.json`.
-- The CLI audit line records an entry id prefix instead of the secret's name.
-- `indexarc env` quotes values so that sourcing the output cannot run a command.
-- The palette's "Copy Secret" copies only when the query names exactly one secret.
-
-### Fixed
-- A failed "remove password" could leave the vault working under an all-zero key.
-- Opening the Scratchpad no longer saves a new empty "Scratch 1" note each time.
-- Locking no longer makes every note re-post in a loop, and the next save keeps its conflict check.
-- Deleting or archiving a note right after typing could bring it back.
-- Following a link to an archived note showed a blank editor that dropped typing.
-- "Today's Daily Note" from another page could create a duplicate note.
-- Requests kept failing with 401 after the server token changed, until a reload.
-- A CLI client that disconnected mid-request restarted the server.
-- Permanently deleting an archived note kept its revision history.
-- `npm start` failed with "bad option: --env".
-- The first window waited for Ollama to answer.
-
 ### Added
 - Copy a single quoted or code block without selecting it: every blockquote and code block in the
   Files viewer/editor (rich and source views), the note viewer, and the Scratchpad carries its own
@@ -88,6 +66,17 @@ Commit messages follow the convention in
   translated.
 
 ### Fixed
+- A failed "remove password" could leave the vault working under an all-zero key.
+- Opening the Scratchpad no longer saves a new empty "Scratch 1" note each time.
+- Locking no longer makes every note re-post in a loop, and the next save keeps its conflict check.
+- Deleting or archiving a note right after typing could bring it back.
+- Following a link to an archived note showed a blank editor that dropped typing.
+- "Today's Daily Note" from another page could create a duplicate note.
+- Requests kept failing with 401 after the server token changed, until a reload.
+- A CLI client that disconnected mid-request restarted the server.
+- Permanently deleting an archived note kept its revision history.
+- `npm start` failed with "bad option: --env".
+- The first window waited for Ollama to answer.
 - Terminal windows no longer flash up while the app runs: starting Ollama, the spelling server
   and the Ollama installer now run with their console windows hidden. A test fails if any new
   background process is started without that.
@@ -96,6 +85,13 @@ Commit messages follow the convention in
 - A dev or test launch could repoint the installed app's data folder.
 
 ### Security
+- The desktop window no longer treats `http://localhost:<port>` as the app. The embedded server
+  has no TCP listener, so only `indexarc://app` may reach the preload bridge.
+- `languagetool.jar` is no longer picked up from the folder the app was started in.
+- API keys supplied through environment variables are not written into `settings.json`.
+- The CLI audit line records an entry id prefix instead of the secret's name.
+- `indexarc env` quotes values so that sourcing the output cannot run a command.
+- The palette's "Copy Secret" copies only when the query names exactly one secret.
 - New `docs/KEY-LIFECYCLE.md`: every key and secret, how it is created, stored, rotated and
   destroyed.
 - Electron: no window can attach a `<webview>`, open a new window or leave the app, and the quit
