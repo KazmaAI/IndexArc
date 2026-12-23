@@ -17,6 +17,7 @@ import { recordCrash } from "./server/diagnostics.js";
 import { electronBindsTcp, invokeApp } from "./server/invokeApp.js";
 import { listenCommandPipe } from "./server/cliSocket.js";
 import { setSseBridge } from "./server/routes/sse.js";
+import { stopSpellcheckServices } from "./server/routes/spellcheck.js";
 import { vaultCoreReady } from "./server/vaultNative.js";
 import os from "os";
 
@@ -83,6 +84,7 @@ function shutdown(code: number) {
     /* best-effort */
   }
   watchers.stopAll();
+  stopSpellcheckServices();
   removeRuntimeFile();
   // Checkpoint the WAL into data/vault.db so the file is self-contained.
   try {

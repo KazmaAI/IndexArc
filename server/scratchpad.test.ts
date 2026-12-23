@@ -94,6 +94,36 @@ describe("Scratchpad Cold Archive Storage", () => {
     expect(remaining[0].id).toBe("archived1");
   });
 
+  it("guard copies do not push real archive backups out of the kept set", () => {
+    fs.mkdirSync(paths.backupsDir, { recursive: true });
+    const stamp = (i: number) => `2026-01-${String(i + 1).padStart(2, "0")}_00-00-00-000`;
+    for (let i = 0; i < 3; i++) {
+      const file = path.join(paths.backupsDir, `notes-archive-${stamp(i)}.json`);
+      fs.writeFileSync(file, "{}");
+      fs.utimesSync(file, new Date(2026, 0, i + 1), new Date(2026, 0, i + 1));
+    }
+    for (let i = 0; i < 15; i++) {
+      const file = path.join(paths.backupsDir, `notes-archive-guard-${stamp(i)}.json`);
+      fs.writeFileSync(file, "{}");
+      fs.utimesSync(file, new Date(2026, 1, i + 1), new Date(2026, 1, i + 1));
+    }
+    store.createEntry({ value: "v", type: "api key", name: "k", raw_fragment: "", labels: [], type_aliases: [], status: "saved", family: "secret" });
+    store.backupVault(10);
+    const names = fs.readdirSync(paths.backupsDir);
+    const real = names.filter((n) => n.startsWith("notes-archive-") && !n.startsWith("notes-archive-guard-"));
+    const guards = names.filter((n) => n.startsWith("notes-archive-guard-"));
+    for (let i = 0; i < 3; i++) expect(real).toContain(`notes-archive-${stamp(i)}.json`);
+    expect(guards.length).toBe(10);
+  });
+
+  it("one archive change writes one guard copy", () => {
+    store.saveScratchpadArchive([{ id: "a1", title: "A", content: "1", archived: true }, { id: "a2", title: "B", content: "2", archived: true }]);
+    const guards = () => fs.readdirSync(paths.backupsDir).filter((n) => n.startsWith("notes-archive-guard-")).length;
+    const start = guards();
+    store.deleteArchivedScratchpadTab("a2");
+    expect(guards() - start).toBe(1);
+  });
+
   it("a permanent delete also removes the archived note's revisions", () => {
     store.saveScratchpadArchive([{ id: "gone", title: "Gone", content: "secret text", archived: true }]);
     store.addNoteRevision({ tabId: "gone", content: "secret text", timestamp: new Date().toISOString() });

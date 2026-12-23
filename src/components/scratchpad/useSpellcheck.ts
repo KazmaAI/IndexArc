@@ -41,6 +41,9 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
   const spellWorkerRef = useRef<Worker | null>(null);
   const misspelledRef = useRef(misspelledWords);
   misspelledRef.current = misspelledWords;
+  // The server keeps a protected note's words away from the public checker.
+  const activeIdForSpell = useRef(active?.id || "");
+  activeIdForSpell.current = active?.id || "";
 
   // Spellcheck Web Worker — off main thread tokenization
   useEffect(() => {
@@ -71,7 +74,7 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
         const res = await fetch("/api/spellcheck-words", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ words: filterWords }),
+          body: JSON.stringify({ words: filterWords, tab_id: activeIdForSpell.current || undefined }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -222,7 +225,7 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
           const res = await fetch("/api/spellcheck-suggest", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ word: clean }),
+            body: JSON.stringify({ word: clean, tab_id: activeIdForSpell.current || undefined }),
           });
           if (res.ok) {
             const data = await res.json();

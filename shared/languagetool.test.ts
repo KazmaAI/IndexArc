@@ -69,3 +69,43 @@ describe("LanguageTool jar discovery", () => {
     }
   });
 });
+
+describe("LanguageTool local-only requests", () => {
+  it("sends nothing to the public API while a local-only request is running", async () => {
+    const previous = process.env.INDEXARC_LT_PUBLIC;
+    process.env.INDEXARC_LT_PUBLIC = "1";
+    try {
+      const svc = new LanguageToolService();
+      svc.mode = "public";
+      svc._ensureAvailable = async () => true;
+      const posts: string[] = [];
+      svc._post = async (url: string) => {
+        posts.push(url);
+        return { matches: [] };
+      };
+      expect(svc.usableNow()).toBe(true);
+      await svc.runLocalOnly(async () => {
+        expect(svc.usableNow()).toBe(false);
+        expect(await svc.check("protected words", "en-US")).toEqual([]);
+      });
+      expect(posts).toEqual([]);
+      expect(svc.usableNow()).toBe(true);
+      await svc.check("ordinary words", "en-US");
+      expect(posts.length).toBe(1);
+
+      // A failing local server must not fall over to the public API either.
+      svc.mode = "local";
+      svc.localUrl = "http://127.0.0.1:1";
+      svc._post = async (url: string) => {
+        posts.push(url);
+        throw new Error("local server down");
+      };
+      await svc.runLocalOnly(() => svc.check("more protected words", "en-US"));
+      expect(posts.filter((u) => u.includes("languagetool.org")).length).toBe(1);
+      expect(svc.mode).toBe("local");
+    } finally {
+      if (previous === undefined) delete process.env.INDEXARC_LT_PUBLIC;
+      else process.env.INDEXARC_LT_PUBLIC = previous;
+    }
+  });
+});

@@ -48,6 +48,9 @@ class LanguageToolService {
     // The old code started at "none", so _ensureAvailable() returned false on
     // the very first call and startLocalServer() was unreachable.
     this.mode = "auto";
+    // Requests in flight that must not leave the machine (locked vault, or a
+    // protected note). While any is running, nothing goes to the public API.
+    this._localOnly = 0;
     this._starting = null;
     this._checkCache = new Map();
     this._suggestCache = new Map();
@@ -322,6 +325,26 @@ class LanguageToolService {
     }, JSON.stringify(body));
   }
 
+  /** Run `fn` with the public API switched off for its whole duration. */
+  async runLocalOnly(fn) {
+    this._localOnly++;
+    try {
+      return await fn();
+    } finally {
+      this._localOnly--;
+    }
+  }
+
+  _publicOk() {
+    return publicApiAllowed() && this._localOnly === 0;
+  }
+
+  /** Can a check be answered right now (as opposed to merely configured)? */
+  usableNow() {
+    if (this.mode === "local") return true;
+    return this.mode === "public" && this._publicOk();
+  }
+
   async check(text, language) {
     if (!await this._ensureAvailable()) return [];
 
@@ -333,14 +356,14 @@ class LanguageToolService {
     try {
       if (this.mode === "local") {
         result = await this._post(`${this.localUrl}/v2/check`, { text, language });
-      } else if (this.mode === "public" && publicApiAllowed()) {
+      } else if (this.mode === "public" && this._publicOk()) {
         result = await this._post(`${LT_PUBLIC_API}/check`, { text, language });
       } else {
         return [];
       }
     } catch (e) {
       console.log(`[langtool] Check failed: ${e.message}`);
-      if (this.mode === "local" && publicApiAllowed()) {
+      if (this.mode === "local" && this._publicOk()) {
         this.mode = "public";
         try {
           result = await this._post(`${LT_PUBLIC_API}/check`, { text, language });

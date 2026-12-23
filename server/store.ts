@@ -238,7 +238,9 @@ function peekSnapshotMeta(buf: Buffer): { created_at: string | null; encrypted: 
   };
 }
 
-function snapshotIsFullyEncrypted(snapshot: any, tmpDir = os.tmpdir()): boolean {
+// tmpDir is the vault's own tmp folder: the database image inside a snapshot
+// may hold plaintext rows and must not be written to the shared system temp.
+function snapshotIsFullyEncrypted(snapshot: any, tmpDir: string): boolean {
   const files = snapshot?.files || {};
   if (files.vault_db != null) {
     try {
@@ -839,7 +841,16 @@ export class VaultStore {
     ].map((f) => [f, this.readProtectedJson<any>(f, null)] as const);
 
     const oldKey = this.encryptionKey;
+    const epoch = this.lockEpoch;
     const newKey = await deriveKeyAsync(password, saltHex);
+    // A lock that landed during the derivation wins: installing the new key
+    // now would silently unlock the vault again.
+    if (this.lockEpoch !== epoch || !this.encryptionKey) {
+      try {
+        newKey.fill(0);
+      } catch {}
+      return;
+    }
     // Same salt, stronger KDF — the derived key is unrelated to the old one,
     // so every envelope is rewritten under it. All writes are STAGED and then
     // committed as one set (see commitStagedWrites): a crash part-way can no
@@ -2697,6 +2708,12 @@ export class VaultStore {
     return updated;
   }
 
+  /** How many notes have stored revisions (bounds what one client can pile up). */
+  noteRevisionGroupCount(): number {
+    const raw = this.readProtectedJson<{ revisions: Record<string, any[]> }>(this.paths.noteRevisionsFile, { revisions: {} });
+    return Object.keys(raw.revisions || {}).length;
+  }
+
   clearNoteRevisions(tabId: string): void {
     const raw = this.readProtectedJson<{ revisions: Record<string, any[]> }>(this.paths.noteRevisionsFile, {
       revisions: {},
@@ -2768,11 +2785,18 @@ export class VaultStore {
    * logswarns but does not block the write (the .prev rollback is the
    * hard backstop inside writeProtectedJson/saveScratchpadArchive).
    */
+  private _lastArchiveGuardDigest = "";
+
   private guardArchiveWrite(): void {
     try {
       if (!fs.existsSync(this.paths.scratchpadArchiveFile)) return;
       const cur = fs.readFileSync(this.paths.scratchpadArchiveFile);
       if (cur.length === 0) return;
+      // One archive change calls this twice (the caller, then the write
+      // itself). The same bytes are guarded once.
+      const digest = crypto.createHash("sha256").update(cur).digest("hex");
+      if (digest === this._lastArchiveGuardDigest) return;
+      this._lastArchiveGuardDigest = digest;
       const stamp = new Date()
         .toISOString()
         .replace(/[:.]/g, "-")
@@ -3009,12 +3033,12 @@ export class VaultStore {
   private pruneBackups(keep: number) {
     try {
       const dir = this.paths.backupsDir;
-      const prune = (prefix: string, ext = ".json") => {
+      const prune = (prefix: string, ext = ".json", except = "") => {
         // Order by mtime, not filename sort — non-conforming filenames (e.g. a
         // hand-restored copy) must not decide which backups survive.
         const files = fs
           .readdirSync(dir)
-          .filter((f) => f.startsWith(prefix) && f.endsWith(ext))
+          .filter((f) => f.startsWith(prefix) && f.endsWith(ext) && !(except && f.startsWith(except)))
           .sort((a, b) => {
             try {
               return fs.statSync(path.join(dir, a)).mtimeMs - fs.statSync(path.join(dir, b)).mtimeMs;
@@ -3035,7 +3059,10 @@ export class VaultStore {
       prune("vault-db-", ".sqlite");
       prune("vectors-");
       prune("scratchpad-");
-      prune("notes-archive-");
+      // Guard copies share the "notes-archive-" prefix. Counted in the same
+      // pool they pushed the real archive backups out of the kept set.
+      prune("notes-archive-", ".json", "notes-archive-guard-");
+      prune("notes-archive-guard-");
       prune("note-revisions-");
       prune("settings-");
     } catch {}
@@ -3061,9 +3088,10 @@ export class VaultStore {
   // --- Watched folders (portable) ---
   listWatchedFolders(): WatchedFolder[] {
     if (this._foldersCache) return this._foldersCache;
-    const folders = readJson<{ folders: WatchedFolder[] }>(this.paths.watchedFoldersFile, {
-      folders: [],
-    }).folders;
+    // Strict read: a transient read error must surface, not be cached as
+    // "no folders" and then written back over the real list by the next save.
+    const raw = readJsonOrQuarantine<{ folders: WatchedFolder[] }>(this.paths.watchedFoldersFile, { folders: [] }, "watched_folders.json");
+    const folders = Array.isArray(raw?.folders) ? raw.folders : [];
     this._foldersCache = folders;
     return folders;
   }
@@ -3480,7 +3508,7 @@ export class VaultStore {
   restoreEmergencySnapshot(name: string): boolean {
     const snapshot = this.loadEmergencySnapshot(name);
     if (!snapshot) return false;
-    if (this.isLocked() && !snapshotIsFullyEncrypted(snapshot)) return false;
+    if (this.isLocked() && !snapshotIsFullyEncrypted(snapshot, this.paths.tmpDir)) return false;
     return this.applyEmergencySnapshot(snapshot);
   }
 
@@ -3488,7 +3516,7 @@ export class VaultStore {
    *  protected file inside it is an encrypted envelope. */
   emergencySnapshotIsEncrypted(name: string): boolean | null {
     const snapshot = this.loadEmergencySnapshot(name);
-    return snapshot ? snapshotIsFullyEncrypted(snapshot) : null;
+    return snapshot ? snapshotIsFullyEncrypted(snapshot, this.paths.tmpDir) : null;
   }
 
   private loadEmergencySnapshot(name: string): any | null {

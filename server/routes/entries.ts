@@ -165,6 +165,7 @@ export function entriesRoutes(ctx: RouteContext) {
       env: req.body?.env,
     });
     if (!updated) return res.status(404).json({ error: "Not found" });
+    sendSSE("entries-changed", { action: "update", id: req.params.id });
     res.json(updated);
   }));
 
