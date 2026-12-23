@@ -67,7 +67,11 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
     if (!filterWords.length) return [];
 
     let bad: string[] = [];
-    if (typeof window !== "undefined" && window.electronAPI?.spellcheckWords) {
+    // With the public LanguageTool option on, checks go through the server:
+    // it is the process that reads that setting and that keeps protected
+    // notes away from the public service. The shell's own engines never
+    // leave the machine, so the option did nothing on desktop before.
+    if (typeof window !== "undefined" && window.electronAPI?.spellcheckWords && !settings?.languagetool_enabled) {
       bad = await window.electronAPI.spellcheckWords(filterWords);
     } else {
       try {
@@ -218,7 +222,7 @@ export function useSpellcheck({ active, editorRef, recomputeSpellRectsRef, setSt
     const fetchSuggestions = async () => {
       let list: string[] = [];
       try {
-        if (typeof window !== "undefined" && (window as any).electronAPI?.spellcheckSuggest) {
+        if (typeof window !== "undefined" && (window as any).electronAPI?.spellcheckSuggest && !settings?.languagetool_enabled) {
           const res = await (window as any).electronAPI.spellcheckSuggest(clean);
           list = Array.isArray(res) ? res : (res?.suggestions || []);
         } else {

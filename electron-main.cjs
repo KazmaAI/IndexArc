@@ -317,7 +317,35 @@ function isWritableDir(dir) {
 // already holds data (or can hold it). The registry/AppData marker is only a
 // SECONDARY safety net for the installed build, used when the exe folder can't
 // be the home (e.g. installed into Program Files under a read-only location).
+/**
+ * A startup failure the user must see: say so, then exit. Quitting silently
+ * (or staying alive headless) looked like the app simply refusing to open.
+ * @param {string} message
+ * @param {any} error
+ */
+function fatalStartup(message, error) {
+  logCrash("startup", error);
+  try {
+    dialog.showErrorBox(
+      "IndexArc — could not start",
+      `${message}\n\nYour data on disk is untouched. Details: ${path.join(os.tmpdir(), "indexarc-crash.log")}`
+    );
+  } catch {}
+  app.exit(1);
+}
+
+/** @type {string | null} */
+let portableRootCache = null;
+
+// Resolved once per run. Each resolution in a packaged build spawns reg.exe
+// and rewrites the marker file, and this is called on every document read,
+// write and context menu.
 function getPortableRoot() {
+  if (portableRootCache === null) portableRootCache = resolvePortableRoot();
+  return portableRootCache;
+}
+
+function resolvePortableRoot() {
   // 1) Explicit override always wins (dev, tests, power users). It applies
   //    to this launch only: it is NOT saved to the registry/marker, or one
   //    test or dev run would silently repoint the installed app at a
@@ -434,7 +462,8 @@ function createTray() {
     {
       label: "Exit",
       click: () => {
-        isQuiting = true;
+        // isQuiting is set by the quit flush once it has finished. Setting
+        // it here made a server crash during the flush look intentional.
         app.quit();
       },
     },
@@ -472,11 +501,31 @@ function findOllamaPath() {
  */
 function downloadFile(url, dest, maxBytes = 2 * 1024 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
+    let hops = 0;
     /** @param {string} u */
-    const request = (u) =>
+    const request = (u) => {
+      // https.get throws synchronously for a non-https URL; inside a response
+      // callback that left this promise pending forever. Check first, and
+      // bound the redirect chain.
+      let next;
+      try {
+        next = new URL(u, url);
+      } catch {
+        reject(new Error("Download failed: bad redirect"));
+        return;
+      }
+      if (next.protocol !== "https:") {
+        reject(new Error("Download failed: redirect left https"));
+        return;
+      }
+      if (++hops > 6) {
+        reject(new Error("Download failed: too many redirects"));
+        return;
+      }
       https
-        .get(u, (res) => {
+        .get(next.href, (res) => {
           if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            res.resume();
             return request(res.headers.location);
           }
           if (!res.statusCode || res.statusCode !== 200) {
@@ -495,14 +544,20 @@ function downloadFile(url, dest, maxBytes = 2 * 1024 * 1024 * 1024) {
             if (received > maxBytes) {
               reject(new Error(`Download exceeded size cap (${maxBytes} bytes)`));
               res.destroy();
+              file.destroy();
             }
           });
           const file = fs.createWriteStream(dest);
           res.pipe(file);
           file.on("finish", () => file.close(() => resolve(undefined)));
+          file.on("error", (e) => {
+            res.destroy();
+            reject(e);
+          });
           res.on("error", reject);
         })
         .on("error", reject);
+    };
     request(url);
   });
 }
@@ -661,20 +716,28 @@ handleTrusted("install-ollama", async () => {
   return await installOllama();
 });
 
-handleTrusted("open-external", async (_e, url) => {
+/**
+ * The one way a link leaves the app: web and mail links only, no embedded
+ * credentials, bounded length, and the OS gets the parsed URL, never the raw
+ * string. Used by the open-external IPC and by window.open / target=_blank.
+ * @param {unknown} url
+ * @returns {Promise<boolean>}
+ */
+async function safeOpenExternal(url) {
   try {
     if (typeof url !== "string" || url.length > 2048) return false;
     const parsed = new URL(url);
     const allowedSchemes = ["http:", "https:", "mailto:"];
     if (!allowedSchemes.includes(parsed.protocol)) return false;
     if (parsed.username || parsed.password) return false;
-    // Hand the OS the parsed, normalized URL, never the raw IPC string.
     await shell.openExternal(parsed.href);
     return true;
   } catch {
     return false;
   }
-});
+}
+
+handleTrusted("open-external", (_e, url) => safeOpenExternal(url));
 
 // The shell mints the pairing token and hands it to the server process
 // (server/auth.ts). The renderer fetches it once through this bridge and
@@ -691,6 +754,22 @@ handleTrusted("get-api-token", () => apiToken);
 // newer copy by the user is never clobbered.
 /** @type {NodeJS.Timeout | null} */
 let clipboardClearTimer = null;
+/** The secret a pending timed clear is waiting to remove, if any. */
+let clipboardPendingText = "";
+
+/** On quit the timer dies with the app: clear a still-pending secret now. */
+async function clearPendingClipboard() {
+  if (!clipboardClearTimer) return;
+  clearTimeout(clipboardClearTimer);
+  clipboardClearTimer = null;
+  const text = clipboardPendingText;
+  clipboardPendingText = "";
+  try {
+    const current = await Promise.resolve(clipboard.readText());
+    if (current === text) clipboard.clear();
+  } catch {}
+}
+
 handleTrusted("copy-text", async (_e, text, clearAfterMs, html) => {
   if (typeof text !== "string" || text.length === 0 || text.length > 1024 * 1024) return false;
   try {
@@ -704,10 +783,13 @@ handleTrusted("copy-text", async (_e, text, clearAfterMs, html) => {
     }
     if (clipboardClearTimer) clearTimeout(clipboardClearTimer);
     clipboardClearTimer = null;
+    clipboardPendingText = "";
     const delay = Number(clearAfterMs);
     if (Number.isFinite(delay) && delay > 0) {
+      clipboardPendingText = text;
       clipboardClearTimer = setTimeout(() => {
         clipboardClearTimer = null;
+        clipboardPendingText = "";
         // Clear only if the clipboard still holds what we put there.
         Promise.resolve(clipboard.readText())
           .then((current) => {
@@ -730,6 +812,8 @@ require("./shared/updater.cjs").registerUpdater({
   send: (channel, payload) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
   },
+  // Notes and open documents reach the disk before the installer starts.
+  beforeInstall: () => requestRendererFlush(3000).then(() => requestDocsFlush(3000)),
 });
 
 // Check a batch of words (English and/or Arabic, mixed-language notes are
@@ -1035,7 +1119,7 @@ async function verifyAndLoad(window, docs) {
     }
   } catch (error) {
     console.error("[backend] identity check failed:", error);
-    app.quit();
+    fatalStartup("The vault server did not answer, so the window could not be opened.", error);
     return;
   }
   const target = docs ? "indexarc://app/?surface=docs" : "indexarc://app/";
@@ -1177,6 +1261,19 @@ function spawnBackend(preferredPort) {
   });
 
   child.on("exit", (code) => {
+    // Requests still waiting on this process will never be answered by it.
+    // Fail them now instead of leaving each renderer fetch hanging for 60 s.
+    for (const [id, waiter] of httpWaiters) {
+      httpWaiters.delete(id);
+      clearTimeout(waiter.timer);
+      try {
+        waiter.resolve({
+          status: 503,
+          headers: { "content-type": "application/json" },
+          body: Buffer.from(JSON.stringify({ error: "The vault server restarted. Try again." })).toString("base64"),
+        });
+      } catch {}
+    }
     if (serverProcess === child) serverProcess = null;
   backendReady = false;
     if (backendStopping || isQuiting) return;
@@ -1190,7 +1287,7 @@ function spawnBackend(preferredPort) {
       try {
         dialog.showErrorBox(
           "IndexArc — vault server stopped",
-          "The vault server stopped unexpectedly several times in a row. The application will close. Your data on disk is untouched; details are in logs/crash.log."
+          "The vault server stopped unexpectedly several times in a row. The application will close. Your data on disk is untouched; details are in " + path.join(os.tmpdir(), "indexarc-crash.log") + "."
         );
       } catch {}
       app.exit(1);
@@ -1242,7 +1339,7 @@ function waitForServerPort(window, attempts = 0) {
   }
   if (attempts > 300) {
     console.error("Backend never reported its listening port.");
-    app.quit();
+    fatalStartup("The vault server did not start in time.", new Error("backend never became ready"));
     return;
   }
   setTimeout(() => waitForServerPort(window, attempts + 1), 100);
@@ -1349,17 +1446,19 @@ function createWindow() {
   // instead of spawning a new Electron window. Same parsed-URL scheme
   // allowlist as the open-external IPC — no regex shortcuts.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    try {
-      const parsed = new URL(url);
-      if (["http:", "https:", "mailto:"].includes(parsed.protocol)) {
-        shell.openExternal(url);
-      }
-    } catch {}
+    void safeOpenExternal(url);
     return { action: "deny" };
   });
 
   try {
     const ses = mainWindow.webContents.session;
+    // Chromium fetches Hunspell dictionaries from a Google CDN on first use
+    // (Windows and Linux). This app makes no network request the user did
+    // not ask for, so the download is pointed at a closed loopback port. The
+    // app's own spelling engines do the checking either way.
+    try {
+      ses.setSpellCheckerDictionaryDownloadURL("https://127.0.0.1:9/");
+    } catch {}
     const available = ses.availableSpellCheckerLanguages || [];
     // Prefer English + Arabic; fall back to whatever Chromium actually ships.
     // Note: Chromium's Hunspell spellchecker may not include Arabic on all
@@ -1373,7 +1472,10 @@ function createWindow() {
   }
 
   // Right-click spelling suggestions + standard edit actions
-  mainWindow.webContents.on("context-menu", async (_event, params) => {
+  // `win` is this window for the life of the handler: after an await the
+  // module-level mainWindow may be null (closed) or a different window.
+  const win = mainWindow;
+  win.webContents.on("context-menu", async (_event, params) => {
     const menu = new Menu();
 
     // English (and other Chromium-supported languages): native suggestions.
@@ -1381,7 +1483,7 @@ function createWindow() {
       menu.append(
         new MenuItem({
           label: suggestion,
-          click: () => /** @type {Win} */ (mainWindow).webContents.replaceMisspelling(suggestion),
+          click: () => { if (!win.isDestroyed()) win.webContents.replaceMisspelling(suggestion); },
         })
       );
     }
@@ -1398,7 +1500,7 @@ function createWindow() {
           label: `Add "${params.misspelledWord}" to dictionary`,
           click: () => {
             try {
-              /** @type {Win} */ (mainWindow).webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord);
+              if (!win.isDestroyed()) win.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord);
               addCustomWord(params.misspelledWord, getUserDictPath(), arSpell, enSpell);
             } catch (_) {}
           },
@@ -1433,7 +1535,7 @@ function createWindow() {
             menu.append(
               new MenuItem({
                 label: s,
-                click: () => /** @type {Win} */ (mainWindow).webContents.replace(s),
+                click: () => { if (!win.isDestroyed()) win.webContents.replace(s); },
               })
             );
           }
@@ -1447,7 +1549,7 @@ function createWindow() {
             click: () => {
               try {
                 addCustomWord(word, getUserDictPath(), arSpell, enSpell);
-                /** @type {Win} */ (mainWindow).webContents.session.addWordToSpellCheckerDictionary(word);
+                if (!win.isDestroyed()) win.webContents.session.addWordToSpellCheckerDictionary(word);
               } catch (_) {}
             },
           })
@@ -1475,7 +1577,8 @@ function createWindow() {
 
     // Open where the user right-clicked, not where the cursor is now: the
     // spellcheck lookups above are async and the mouse may have moved.
-    menu.popup({ window: /** @type {Win} */ (mainWindow), x: params.x, y: params.y });
+    if (win.isDestroyed()) return;
+    menu.popup({ window: win, x: params.x, y: params.y });
   });
 
   mainWindow.webContents.on("console-message", (_event, level, message, line, sourceId) => {
@@ -1499,7 +1602,10 @@ function createWindow() {
   mainWindow.on("close", (e) => {
     if (!isQuiting) {
       e.preventDefault();
-      /** @type {Win} */ (mainWindow).hide();
+      // Close hides to the tray. With no tray (it failed to create) a hidden
+      // window could never be reached again, so closing quits instead.
+      if (tray) /** @type {Win} */ (mainWindow).hide();
+      else app.quit();
       return;
     }
   });
@@ -1569,7 +1675,10 @@ function existingDoc(root, raw) {
 function extractDocArgs(argv) {
   let root = "";
   try { root = getPortableRoot(); } catch { root = ""; }
-  const parts = (argv || []).filter((a) => typeof a === "string" && a && !a.startsWith("-"));
+  const parts = (argv || []).filter((a) => typeof a === "string" && a && !a.startsWith("-"))
+    // `electron electron-main.cjs`: the main script is an argument, and .cjs
+    // is an editable type — it must not open as a document.
+    .filter((a) => !(process.defaultApp && path.resolve(a) === __filename));
   const out = [];
   for (let i = 0; i < parts.length; i++) {
     let found = "";
@@ -1652,12 +1761,29 @@ function capDocText(s, max = 5_000_000) {
 }
 
 function findParseWorkerPath() {
+  // The dist folder the server was started from (already verified at
+  // startup). An inherited INDEXARC_DIST_DIR is honoured in development
+  // only: in a packaged app it would let the environment choose which
+  // script the main process runs as a worker.
   const candidates = [
-    process.env.INDEXARC_DIST_DIR ? path.join(process.env.INDEXARC_DIST_DIR, "parse-worker.cjs") : null,
+    backendLaunch ? path.join(backendLaunch.distDir, "parse-worker.cjs") : null,
+    !app.isPackaged && process.env.INDEXARC_DIST_DIR ? path.join(process.env.INDEXARC_DIST_DIR, "parse-worker.cjs") : null,
     path.join(__dirname, "dist", "parse-worker.cjs"),
   ].filter(Boolean);
   for (const p of candidates) {
-    try { if (p && fs.existsSync(p)) return p; } catch {}
+    try {
+      if (!p || !fs.existsSync(p)) continue;
+      if (app.isPackaged) {
+        // Hash it again now: this runs on every document open, long after
+        // the one startup check.
+        const { verifyDistFile, MANIFEST_NAME } = require("./shared/verify-dist.cjs");
+        if (!verifyDistFile(path.dirname(p), path.join(__dirname, MANIFEST_NAME), "parse-worker.cjs")) {
+          console.error("[integrity] parse-worker.cjs does not match the build manifest; refusing to run it.");
+          return null;
+        }
+      }
+      return p;
+    } catch {}
   }
   return null;
 }
@@ -1978,7 +2104,9 @@ app.on("ready", async () => {
     const opened = extractDocArgs(process.argv);
     if (opened.length) openDocWindow(opened);
   } catch (e) {
-    logCrash("ready", e);
+    // Without this the process kept running with no window and no tray,
+    // holding the single-instance lock: every later launch did nothing.
+    fatalStartup("IndexArc could not start.", e);
   }
 });
 
@@ -1995,6 +2123,7 @@ app.on("window-all-closed", () => {
 // window to push everything to the embedded server (each POST is written
 // straight to disk), then proceed with the quit.
 let flushBeforeExitDone = false;
+let flushInProgress = false;
 /**
  * @param {number} timeoutMs
  * @returns {Promise<void>}
@@ -2070,11 +2199,14 @@ function requestDocsFlush(timeoutMs) {
  * @param {number} timeoutMs
  */
 function quitWithFlush(e, timeoutMs) {
-  if (flushBeforeExitDone) return; // second pass — let the quit proceed
+  if (flushBeforeExitDone) return; // the flush finished — let the quit proceed
   try {
     e?.preventDefault?.();
   } catch {}
-  flushBeforeExitDone = true;
+  // A second quit request while the flush is still running (tray Exit
+  // twice) is held back too; it used to pass straight through and kill it.
+  if (flushInProgress) return;
+  flushInProgress = true;
   // Renderer first (its last edits POST to the server), then the server
   // flushes its pending emergency snapshot and exits. The vault may live in
   // the install folder, which the next reinstall's uninstaller deletes — this
@@ -2082,11 +2214,11 @@ function quitWithFlush(e, timeoutMs) {
   requestRendererFlush(timeoutMs)
     .then(() => requestDocsFlush(timeoutMs))
     .then(() => stopBackend(timeoutMs))
+    .catch(() => {})
+    .then(() => clearPendingClipboard())
+    .catch(() => {})
     .then(() => {
-      isQuiting = true;
-      app.quit();
-    })
-    .catch(() => {
+      flushBeforeExitDone = true;
       isQuiting = true;
       app.quit();
     });

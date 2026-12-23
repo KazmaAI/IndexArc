@@ -215,7 +215,8 @@ export default function DocumentApp() {
   useEffect(() => {
     const api = window.electronAPI;
     void api?.takePendingDocs?.().then((paths) => { if (paths?.length) void openPaths(paths); });
-    api?.onDocsOpen?.((paths) => { if (paths?.length) void openPaths(paths); });
+    const off = api?.onDocsOpen?.((paths) => { if (paths?.length) void openPaths(paths); });
+    return () => { off?.(); };
   }, [openPaths]);
 
   // Serialize writes so two overlapping saves cannot land on disk out of
@@ -249,7 +250,8 @@ export default function DocumentApp() {
       }
       window.electronAPI?.docsFlushComplete?.();
     };
-    window.electronAPI?.onDocsFlushRequest?.(flush);
+    const off = window.electronAPI?.onDocsFlushRequest?.(flush);
+    return () => { off?.(); };
   }, []);
 
   const askClose = (paths: string[], action: "tab" | "window") => {
@@ -265,9 +267,10 @@ export default function DocumentApp() {
   askCloseRef.current = askClose;
 
   useEffect(() => {
-    window.electronAPI?.onDocsRequestClose?.(() => {
+    const off = window.electronAPI?.onDocsRequestClose?.(() => {
       askCloseRef.current(docsRef.current.map((d) => d.path), "window");
     });
+    return () => { off?.(); };
   }, []);
 
   const current = docs.find((d) => d.path === active) || docs[0];
