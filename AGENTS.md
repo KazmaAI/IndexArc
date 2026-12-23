@@ -4,7 +4,7 @@ These rules reload after every context compaction. They override convenience.
 
 1. Do not stop, and do not ask the user questions, while any slice in `docs/REFACTOR_PROGRESS.md` is `[ ]` or `[-]`. Return only after Phases 0 through 7 are implemented, tested, committed locally, and Phase 7 verification has passed.
 2. After any context compaction, read `docs/REFACTOR_PROGRESS.md` and `docs/INDEXARC_MASTER_PLAN.md` before editing files.
-3. Upgrade in place. Keep the hardened Electron 44 shell (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, CSP, fuses, `asar` integrity). Never migrate to Tauri.
+3. Upgrade in place. Keep the hardened Electron shell (`contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, CSP, fuses, `asar` integrity). It is on Electron 45; a newer Electron major is allowed when the full CI run is green. Never migrate to Tauri.
 4. Never run watch-mode test runners or foreground servers that hold the turn. Use `npx vitest run`, `npx playwright test`, and `cargo test`.
 5. Commit every green slice locally on `feat/billion-dollar-upgrade`. You can `git push` after getting the owner approval and make sure its green before pushing, never `git reset --hard`, and never modify files outside this repository.
 6. Do not `.skip`, `.only`, delete, or weaken an existing test to force a green result.

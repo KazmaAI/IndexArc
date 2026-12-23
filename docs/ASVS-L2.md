@@ -283,7 +283,7 @@ server-side unlocked state. No cookies are used anywhere.
 | 14.1.2 | Compiler/hardening flags | N/A | No native code compiled by the project (`npmRebuild: false`). |
 | 14.1.3 | Server configuration hardened | Met | `x-powered-by` disabled; security headers on every response ([server/app.ts](../server/app.ts)). |
 | 14.1.5 | Integrity of configuration verified | Partial | `dist/` integrity manifest and asar fuses (10.3.2); `config/settings.json` itself is not integrity-protected. |
-| 14.2.1 | Components up to date | Met | Dependabot weekly for npm and Actions ([.github/dependabot.yml](../.github/dependabot.yml)); Electron 44. |
+| 14.2.1 | Components up to date | Met | Dependabot weekly for npm and Actions ([.github/dependabot.yml](../.github/dependabot.yml)); Electron 45. |
 | 14.2.2 | Unneeded features removed | Met | Dev-only bootstrap disabled in production; DevTools only in unpackaged runs; app menu removed. |
 | 14.2.3 | Assets from CDNs use SRI | N/A | All assets are bundled locally; CSP `default-src 'self'`. |
 | 14.2.4 | Third-party components from trusted repositories | Met | npm lockfile with `npm ci`. |
@@ -325,7 +325,7 @@ Source: the numbered list at electronjs.org/docs/latest/tutorial/security.
 | 13 | Disable or limit navigation | Met | `will-navigate` vetoes anything but the local server origin (`isAppUrl`). Not unit-tested; covered indirectly by [e2e/vault-lifecycle.spec.ts](../e2e/vault-lifecycle.spec.ts). |
 | 14 | Disable or limit creation of new windows | Met | `setWindowOpenHandler` always denies and hands `http:`/`https:`/`mailto:` to the OS browser. |
 | 15 | Do not use `shell.openExternal` with untrusted content | Partial | Parsed-URL scheme allowlist (`http:`, `https:`, `mailto:`) in both `open-external` IPC and the window-open handler. Any https URL in note content can still be opened in the browser (by design). |
-| 16 | Use a current version of Electron | Met | Electron 44 ([package.json](../package.json)); Dependabot keeps it moving. |
+| 16 | Use a current version of Electron | Met | Electron 45 ([package.json](../package.json)); Dependabot keeps it moving. |
 | 17 | Validate the sender of all IPC messages | Met | Every `invoke` channel goes through `handleTrusted`, and the one `ipcMain.on("flush-complete")` listener checks the sender too: only the main window's top frame showing the local server origin is trusted ([shared/ipc-trust.cjs](../shared/ipc-trust.cjs), tests in [shared/ipc-trust.test.ts](../shared/ipc-trust.test.ts)). |
 | 18 | Avoid `file://`; prefer a custom protocol | Partial | No `file://` is used. The app uses a loopback HTTP server instead of a custom protocol, so other local processes can reach the origin (they still need the token). |
 | 19 | Check which fuses you can change | Met | `runAsNode`, `enableNodeOptionsEnvironmentVariable`, `enableNodeCliInspectArguments` off; `enableEmbeddedAsarIntegrityValidation`, `onlyLoadAppFromAsar` on ([package.json](../package.json) `electronFuses`). Cookie-encryption and file-protocol fuses are left at defaults (no cookies, no `file://`). |
