@@ -5,8 +5,10 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  # "published" also fires when a draft release is published later; "created"
+  # did not, so that flow attached no installers and no update manifest.
   release:
-    types: [ created ]
+    types: [ published ]
 
 # Least privilege: builds only read the repository; artifacts are uploaded via
 # the Actions artifact service, which does not need a contents:write token.
@@ -75,6 +77,17 @@ jobs:
       # GitHub runners ship Rustup/Cargo for the host target.
       - name: Build vault-core native addon
         run: node scripts/build-native.mjs
+
+      # A release with no signing service configured used to build and
+      # publish unsigned installers without a word. That now has to be a
+      # stated choice: set the repository variable ALLOW_UNSIGNED_RELEASE to
+      # "true", or configure Azure Trusted Signing or SignPath.
+      - name: Refuse an unsigned Windows release
+        if: matrix.os == 'windows-latest' && github.event_name == 'release' && env.SIGN_AZURE != 'true' && env.SIGN_SIGNPATH != 'true' && vars.ALLOW_UNSIGNED_RELEASE != 'true'
+        shell: bash
+        run: |
+          echo "::error::No signing service is configured for this release. Set AZURE_SIGNING_ENDPOINT or SIGNPATH_ORGANIZATION_ID, or set ALLOW_UNSIGNED_RELEASE=true to publish unsigned installers on purpose."
+          exit 1
 
       - name: Build and Package Desktop Binary
         if: env.SIGN_SIGNPATH != 'true' && env.SIGN_AZURE != 'true'
@@ -198,6 +211,22 @@ jobs:
         run: |
           cp -f signed/installers/IndexArc-Setup-*.exe signed/installers/IndexArc-Portable-*.exe dist-desktop/
           node scripts/refresh-update-manifest.mjs dist-desktop
+
+      # The Azure path checks what it signed; this is the same check for
+      # SignPath, so a signing step that returned unsigned files fails here.
+      - name: Verify signatures (SignPath)
+        if: env.SIGN_SIGNPATH == 'true'
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem dist-desktop -Filter 'IndexArc-*.exe') + @(Get-Item dist-desktop/win-unpacked/IndexArc.exe)
+          $bad = $false
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature $f.FullName
+            $cn = if ($s.SignerCertificate) { $s.SignerCertificate.GetNameInfo('SimpleName', $false) } else { '' }
+            "{0}: {1} ({2})" -f $f.Name, $s.Status, $cn
+            if ($s.Status -ne 'Valid') { $bad = $true }
+          }
+          if ($bad) { throw 'A Windows artifact came back from SignPath without a valid signature.' }
 
       # CycloneDX SBOM of the production (runtime) dependency tree. Generated
       # once (on the Windows leg) since the npm tree is platform-independent.

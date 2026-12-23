@@ -14,7 +14,13 @@ RUN npm ci --ignore-scripts
 COPY . .
 
 # Build the frontend (Vite static files) and bundle the server (esbuild)
-RUN apk add --no-cache cargo build-base
+# The Rust toolchain comes from rustup, so the image is built with the
+# compiler pinned in rust-toolchain.toml (the same one CI uses), not with
+# whatever version the Alpine package happens to be. musl links statically by
+# default, which cannot produce the shared library a Node addon is.
+RUN apk add --no-cache rustup build-base \
+ && rustup-init -y --profile minimal --default-toolchain none
+ENV PATH="/root/.cargo/bin:${PATH}" RUSTFLAGS="-C target-feature=-crt-static"
 RUN npm run build:native
 RUN npm run build
 
@@ -37,8 +43,9 @@ COPY --from=builder /app/shared ./shared
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
 # Don't run as root; pre-create the vault dir with node ownership (bind/named
-# volumes inherit this on first mount).
-RUN mkdir -p /app/data && chown -R node:node /app/data /app
+# volumes inherit this on first mount). Only the data folder is writable by
+# the runtime user: the application code stays owned by root.
+RUN mkdir -p /app/data && chown -R node:node /app/data
 USER node
 
 # Expose port 3000 (IndexArc defaults)
@@ -52,6 +59,7 @@ VOLUME /app/data
 
 # Run node directly — npm as PID 1 does not forward SIGTERM, so `docker stop`
 # never gracefully shut the server down (and skipped its exit-time flushes).
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD node -e "const s=require('net').connect(process.env.PORT||3000,'127.0.0.1',()=>{s.end();process.exit(0);});s.on('error',()=>process.exit(1));"
+# Healthy means the app answers, not merely that the port is open.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/ping',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/server.cjs"]

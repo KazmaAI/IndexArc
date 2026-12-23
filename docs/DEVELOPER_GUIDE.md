@@ -117,7 +117,7 @@ npm install
 | `npm run desktop:pack` | Unpacked Windows folder only (`dist-desktop/win-unpacked/`). |
 | `npm run clean` | Remove `dist/` and `dist-desktop/`. |
 
-> **`npm run lint` is the primary verification gate.** Always run it before finishing a change. Also validate the Electron entry points with `node --check electron-main.cjs` and `node --check preload.cjs` after editing them.
+> **`npm run lint` is the primary verification gate** (it also fails on unused locals). Always run it before finishing a change. Also validate the Electron entry points with `node --check electron-main.cjs` and `node --check preload.cjs` after editing them.
 
 Environment variables (all optional):
 
@@ -130,6 +130,17 @@ Environment variables (all optional):
 | `NODE_ENV` | `production` in packaged builds. |
 | `GEMINI_API_KEY` / `OPENAI_API_KEY` / `GROQ_API_KEY` / `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` | Dev overrides for provider keys. |
 | `DISABLE_HMR` | Disables Vite file watching (used by editing agents). |
+| `INDEXARC_NO_LISTEN` | Set by the desktop shell: the server answers over the in-memory bridge and binds no TCP port. |
+| `INDEXARC_CAPTURE_SHORTCUT` | Accelerator for quick capture (default `CommandOrControl+Alt+Shift+I`). |
+| `INDEXARC_DICT_DIR` | Folder holding the spelling dictionaries. |
+| `INDEXARC_SPELLCHECK_DEADLINE_MS` | Overall deadline for one spellcheck batch (default 10000). |
+| `INDEXARC_SEARCH_ROOTS` | Extra folders searched for an existing vault. |
+| `INDEXARC_RUNTIME_FILE` / `INDEXARC_TOKEN_FILE` / `INDEXARC_CLI_BIN` | CLI: where the runtime file, the stored token and the CLI binary live. |
+| `INDEXARC_URL` / `INDEXARC_TOKEN` | CLI: server origin and token, instead of the runtime file and `indexarc login`. |
+| `INDEXARC_ALLOW_HTTP` | CLI: `1` allows plain http to a host other than this machine. |
+| `INDEXARC_PAIRING_TOKEN` | CLI: the server's pairing token, needed by `indexarc capture` (CLI tokens are read-only). |
+
+Hand-run tools in `scripts/` that no npm script or workflow calls: `launch-devroot.cjs`, `swap-root.cjs` and `reinstall-local.cjs` (local install juggling), `restore-archive.js` and `verify-integrity.mjs` (recovery checks), `find-vaults.mjs` and `check-live-data.mjs` (locating vault data on this machine). Read a script before running it: several assume a Windows profile folder.
 
 ---
 
