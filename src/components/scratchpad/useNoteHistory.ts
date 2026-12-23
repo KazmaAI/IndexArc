@@ -4,7 +4,8 @@ import { noteToLines, buildCompareRows, compareStats } from "../../lib/noteDiff"
 import { detectBaseDir } from "./domText";
 import { ScratchTab } from "../../types";
 import { normalizeServerTab } from "../../lib/serverTabs";
-import { setSyncedScratchpadTabs } from "../../scratchpadSaveQueue";
+import { getUnsyncedScratchpadTabs, setSyncedScratchpadTabs } from "../../scratchpadSaveQueue";
+import { mergeLoadedTabs } from "../../lib/mergeLoadedTabs";
 import type { Dispatch, SetStateAction, RefObject } from "react";
 import type { TranslationDict } from "../../utils/i18n";
 
@@ -110,8 +111,13 @@ export function useNoteHistory({ activeId, contentRef, editorHtmlRef, setActiveI
         const serverTabs: ScratchTab[] = Array.isArray(data.tabs)
           ? data.tabs.filter((x: any) => x && !x.archived).map((x: any) => normalizeServerTab(x))
           : [];
+        // Keep unsaved words in other notes and tabs the server has not
+        // seen: replacing the whole list dropped them and marked them saved.
+        const unsynced = getUnsyncedScratchpadTabs().filter((x) => x.id !== tabId);
+        const unsyncedIds = new Set(unsynced.map((x) => x.id));
+        const serverIds = new Set(serverTabs.map((x) => x.id));
         setSyncedScratchpadTabs(serverTabs);
-        setTabs(serverTabs);
+        setTabs((prev) => mergeLoadedTabs(serverTabs, prev.filter((x) => x.id !== tabId && (unsyncedIds.has(x.id) || !serverIds.has(x.id))), unsynced));
         delete contentRef.current[tabId];
         delete editorHtmlRef.current[tabId];
         setActiveId(tabId);

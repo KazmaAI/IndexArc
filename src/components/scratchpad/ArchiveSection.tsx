@@ -59,7 +59,7 @@ export function ArchiveSection({ archivedCount, archivedTabs, deleteArchivedTab,
                     className="flex-1 truncate text-left text-xs cursor-pointer hover:underline"
                     style={{ color: "var(--text-muted)" }}
                     onClick={() => setPreviewArchivedTab(tab)}
-                    title={t("archive_click_preview")}
+                    title={t("archive_click_preview")} aria-label={t("archive_click_preview")}
                   >
                     {tab.title || t("untitled")}
                   </button>
@@ -72,7 +72,7 @@ export function ArchiveSection({ archivedCount, archivedTabs, deleteArchivedTab,
                     type="button"
                     onClick={() => setPreviewArchivedTab(tab)}
                     className="opacity-70 hover:opacity-100 transition-opacity text-xs px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/10 text-zinc-300"
-                    title={t("archive_view_note")}
+                    title={t("archive_view_note")} aria-label={t("archive_view_note")}
                   >
                     {t("archive_view")}
                   </button>

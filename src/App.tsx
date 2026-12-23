@@ -59,6 +59,8 @@ import { useConfirmDialog } from "./components/app/useConfirmDialog";
 import { useFeedback } from "./components/feedback/FeedbackProvider";
 import { useSettingsPatch } from "./components/app/useSettingsPatch";
 import { useVault, vaultStore } from "./state/vaultStore";
+import { pickSecretToCopy } from "./components/omnibar/copySecret";
+import { vaultLexicon } from "./lib/intelligence/lexicon";
 import { startupUpdateCheck } from "./components/settings/UpdatesSection";
 import { fill } from "./components/home/DashboardCards";
 
@@ -123,7 +125,11 @@ export default function App() {
   const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
 
   useEffect(() => {
-    if (!cmdPaletteOpen) return;
+    // The palette's copy of every note's text lives only while it is open.
+    if (!cmdPaletteOpen) {
+      setScratchpadTabs([]);
+      return;
+    }
     let cancelled = false;
     void fetch("/api/scratchpad")
       .then((response) => (response.ok ? response.json() : { tabs: [] }))
@@ -254,6 +260,7 @@ export default function App() {
   const purgeSecretState = useCallback(() => {
     vaultStore.purgeSecrets();
     purgeScratchpadMirrorOnLock();
+    vaultLexicon.clear();
   }, []);
 
   const handleLockVault = async () => {
@@ -461,6 +468,19 @@ export default function App() {
     }
   };
   const { clarify, clarifyFamily, clarifyName, clarifyType, clarifyValue, openClarify, setClarify, setClarifyFamily, setClarifyName, setClarifyType, setClarifyValue, submitClarify } = useClarify({ fetchAll, showToast, t });
+
+  // App stays mounted behind the lock screen, so component state that holds
+  // note text or a secret (the palette's note list, the Ask question, the
+  // value being clarified) is dropped on every lock, whichever path locked.
+  const lockedNow = !!vaultStatus?.is_locked;
+  useEffect(() => {
+    if (!lockedNow) return;
+    setCmdPaletteOpen(false);
+    setScratchpadTabs([]);
+    setQuery("");
+    setClarify(null);
+    setClarifyValue("");
+  }, [lockedNow, setClarify, setClarifyValue]);
   const { bulkDeleteEntries, deleteEntry, saveEntryUpdate } = useEntryActions({ fetchAll, setAttention, setEntries, showConfirm, showToast, t });
   const { saveSettings, warmOllama } = useSettingsActions({ fetchAll, setSettings, settings, settingsDirtyRef, showToast, t });
   const { applyScanSession, discardScanSession, handleFolderScan, loadFsDir, patchScanCandidate, pickFolder, setAllDecisions } = useFolderScanActions({ fetchAll, folderPath, folderUseAi, folderWatch, scanSession, setApplyingScan, setFolderPath, setFsBrowserOpen, setFsEntries, setFsError, setFsLoading, setFsParent, setFsPath, setScanSession, setScanning, setTab, showConfirm, showToast, t });
@@ -481,7 +501,7 @@ export default function App() {
       },
       { id: "settings", label: t("tab_settings"), icon: <SettingsIcon className="w-4 h-4" /> },
     ],
-    [attention.length, scanSession, t]
+    [attention.length, candidates.length, scanSession, t]
   );
 
   // Encrypted-by-default: a brand-new vault is unusable until a master
@@ -519,8 +539,6 @@ return (
         color: "var(--text)",
       }}
     >
-      {/* Animated Background */}
-
 
       <EncryptMigrationBanner encryptBannerDismissed={encryptBannerDismissed} setEncryptBannerDismissed={setEncryptBannerDismissed} setTab={setTab} t={t} vaultStatus={vaultStatus} />
 
@@ -771,17 +789,16 @@ return (
             setTab("scratchpad");
             requestScratchpadNote("");
           } else if (command === "copy-secret") {
-            const needle = trimmedQuery.toLocaleLowerCase();
-            const match = entries.find((entry) =>
-              (entry.family === "secret" || entry.family === "unknown") &&
-              (!needle || `${entry.name} ${entry.type} ${entry.value} ${entry.raw_fragment} ${(entry.labels || []).join(" ")}`.toLocaleLowerCase().includes(needle)),
-            );
-            if (match) {
+            const pick = pickSecretToCopy(entries, trimmedQuery);
+            if (pick.kind === "match") {
+              const match = pick.entry;
               void (async () => {
                 const ok = await copyTextToClipboard(match.value, { sensitive: true });
                 showToast(ok ? fill(t("toast_copied_name"), { name: match.name }) : t("copy_failed"), ok ? "success" : "error");
               })();
-            } else showToast("No matching secret", "info");
+            } else if (pick.kind === "need-query") showToast(t("palette_copy_need_query"), "info");
+            else if (pick.kind === "ambiguous") showToast(fill(t("palette_copy_ambiguous"), { count: String(pick.count) }), "info");
+            else showToast(t("palette_copy_no_match"), "info");
           } else if (command === "scan-env") {
             if (trimmedQuery) setPaste(trimmedQuery);
             setTab("analyze");

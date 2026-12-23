@@ -49,4 +49,41 @@ function classifyDocPath(vaultRoot, requested) {
   return { ok: false, reason: "type" };
 }
 
-module.exports = { classifyDocPath, isInside, EDITABLE, READONLY };
+/**
+ * Where a document write may land, after following links. An existing file is
+ * resolved itself; for a new file the PARENT directory is resolved, so a
+ * junction or symlink that points into the vault cannot be used to create a
+ * file there (the plain path check only saw the link's own location).
+ *
+ * @param {string} vaultRoot
+ * @param {string} requested
+ * @returns {{ ok: true, path: string, exists: boolean } | { ok: false, reason: string }}
+ */
+function resolveWriteTarget(vaultRoot, requested) {
+  const fs = require("fs");
+  const classified = classifyDocPath(vaultRoot, requested);
+  if (!classified.ok) return { ok: false, reason: classified.reason };
+  if (!classified.editable) return { ok: false, reason: "readonly" };
+  let root = vaultRoot;
+  try {
+    if (vaultRoot) root = fs.realpathSync(vaultRoot);
+  } catch {
+    root = vaultRoot;
+  }
+  try {
+    const exists = fs.existsSync(classified.path);
+    const real = exists
+      ? fs.realpathSync(classified.path)
+      : path.join(fs.realpathSync(path.dirname(classified.path)), path.basename(classified.path));
+    for (const base of new Set([vaultRoot, root])) {
+      const again = classifyDocPath(base, real);
+      if (!again.ok) return { ok: false, reason: again.reason === "type" ? "path" : again.reason };
+      if (!again.editable) return { ok: false, reason: "readonly" };
+    }
+    return { ok: true, path: real, exists };
+  } catch {
+    return { ok: false, reason: "path" };
+  }
+}
+
+module.exports = { classifyDocPath, isInside, resolveWriteTarget, EDITABLE, READONLY };

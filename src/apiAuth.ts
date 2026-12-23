@@ -10,19 +10,18 @@
 const TOKEN_HEADER = "X-IndexArc-Token";
 
 let cachedToken: string | null = null;
-let tokenPromise: Promise<string | null> | null = null;
+/** The acquisition in progress, if any. Cleared when it settles. */
+let inFlight: Promise<string | null> | null = null;
 const origFetch: typeof window.fetch = window.fetch.bind(window);
 
 /** Provide a remote server's X-IndexArc-Token; kept in module memory only. */
 export function setApiToken(token: string): void {
   cachedToken = token.trim() || null;
   promptCancelled = false;
-  tokenPromise = cachedToken ? Promise.resolve(cachedToken) : null;
 }
 
 export function clearApiToken(): void {
   cachedToken = null;
-  tokenPromise = null;
 }
 
 function isRemoteBrowserSession(): boolean {
@@ -34,11 +33,18 @@ function isRemoteBrowserSession(): boolean {
 /** Latch set when the user cancels the remote prompt; reset by setApiToken. */
 let promptCancelled = false;
 
-export function loadApiToken(force = false): Promise<string | null> {
-  if (!force && cachedToken) return Promise.resolve(cachedToken);
-  if (tokenPromise) return tokenPromise;
-  if (force) clearApiToken();
-  tokenPromise = (async () => {
+/**
+ * `force` re-acquires after a 401. `stale` is the token that was rejected: if
+ * another request has already replaced it, that newer token is returned and
+ * no second acquisition (or prompt) runs.
+ */
+export function loadApiToken(force = false, stale?: string | null): Promise<string | null> {
+  if (cachedToken && (!force || (stale !== undefined && cachedToken !== stale))) return Promise.resolve(cachedToken);
+  if (inFlight) return inFlight;
+  // A finished load used to stay cached as a settled promise, so a forced
+  // refresh returned the rejected token forever.
+  if (force) cachedToken = null;
+  const run = (async () => {
     try {
       const ea = window.electronAPI;
       if (ea && typeof ea.getApiToken === "function") {
@@ -71,10 +77,13 @@ export function loadApiToken(force = false): Promise<string | null> {
       // Latch: cancelling must not re-prompt on every following request.
       promptCancelled = true;
     }
-    tokenPromise = null; // allow a clean retry on the next call
     return null;
   })();
-  return tokenPromise;
+  inFlight = run;
+  void run.finally(() => {
+    if (inFlight === run) inFlight = null;
+  });
+  return run;
 }
 
 // EventSource cannot send headers — exchange the token for a one-time ticket.
@@ -114,7 +123,7 @@ export function installApiAuth(): void {
     const resp = await origFetch(input, { ...init, headers });
     if (resp.status === 401) {
       // Token rotated (server restarted) — re-acquire once and retry.
-      const fresh = await loadApiToken(true);
+      const fresh = await loadApiToken(true, token);
       if (fresh && fresh !== token) {
         headers.set(TOKEN_HEADER, fresh);
         return origFetch(input, { ...init, headers });

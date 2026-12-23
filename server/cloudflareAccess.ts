@@ -72,8 +72,15 @@ async function keyForKid(url: string, kid: string): Promise<crypto.KeyObject | n
   if (missedAt && Date.now() - missedAt < UNKNOWN_KID_TTL_MS) return null;
   keys = await refreshJwks(url, true); // key rotation / unknown kid → refetch (damped)
   key = keys.get(kid);
-  if (!key) unknownKids.set(kid, Date.now());
-  else unknownKids.delete(kid);
+  if (!key) {
+    // Bounded: a stream of made-up kids must not grow this map without limit.
+    if (unknownKids.size >= 256) {
+      const now = Date.now();
+      for (const [k, at] of unknownKids) if (now - at >= UNKNOWN_KID_TTL_MS) unknownKids.delete(k);
+      if (unknownKids.size >= 256) unknownKids.delete(unknownKids.keys().next().value as string);
+    }
+    unknownKids.set(kid, Date.now());
+  } else unknownKids.delete(kid);
   return key ?? null;
 }
 

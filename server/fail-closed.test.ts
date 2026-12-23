@@ -85,6 +85,53 @@ describe("fail-closed storage", () => {
     expect(JSON.parse(fs.readFileSync(paths.vaultFile, "utf-8")).encrypted).toBeUndefined();
   });
 
+  it("a remove-password that fails midway locks the vault instead of keeping a zeroed key", async () => {
+    store.createEntry(entry("sk-zero"));
+    await store.setupPassword("master-password-z");
+    vi.spyOn(store, "getScratchpadArchive").mockImplementationOnce(() => {
+      throw new Error("EBUSY: archive is locked");
+    });
+    expect(await store.removePassword("master-password-z")).toBe(false);
+    expect(store.isLocked()).toBe(true);
+    expect(() => store.createEntry(entry("sk-under-zero-key"))).toThrow();
+    // The real password still opens everything written before the failure.
+    expect(await store.unlock("master-password-z")).toBe(true);
+    expect(store.listEntries().map((e) => e.value)).toEqual(["sk-zero"]);
+  });
+
+  it("a set-password that fails midway leaves the vault plaintext, intact and retryable", async () => {
+    store.createEntry(entry("sk-rollback"));
+    store.saveScratchpad([{ id: "t1", title: "N", content: "<p>still here</p>" }]);
+    vi.spyOn(store, "saveScratchpadArchive").mockImplementationOnce(() => {
+      throw new Error("EBUSY: archive is locked");
+    });
+    await expect(store.setupPassword("master-password-r")).rejects.toThrow(/nothing was changed/i);
+    expect(store.isEncryptionEnabled()).toBe(false);
+    expect(store.isLocked()).toBe(false);
+    expect(store.listEntries().map((e) => e.value)).toEqual(["sk-rollback"]);
+
+    // A fresh process reads the same plaintext state.
+    const fresh = new VaultStore(paths);
+    expect(fresh.isEncryptionEnabled()).toBe(false);
+    expect(fresh.listEntries().map((e) => e.value)).toEqual(["sk-rollback"]);
+    expect(fresh.getScratchpad().some((t: any) => String(t.content).includes("still here"))).toBe(true);
+
+    // The retry succeeds and the password opens it.
+    await store.setupPassword("master-password-r");
+    store.lock();
+    expect(await store.unlock("master-password-r")).toBe(true);
+    expect(store.listEntries().map((e) => e.value)).toEqual(["sk-rollback"]);
+    expect(store.getScratchpad().some((t: any) => String(t.content).includes("still here"))).toBe(true);
+  });
+
+  it("a wrong password on remove-password leaves an unlocked vault unlocked", async () => {
+    store.createEntry(entry("sk-stay"));
+    await store.setupPassword("master-password-w");
+    expect(await store.removePassword("not-the-password")).toBe(false);
+    expect(store.isLocked()).toBe(false);
+    expect(store.listEntries().map((e) => e.value)).toEqual(["sk-stay"]);
+  });
+
   it("remove-password on a LOCKED vault keeps every note", async () => {
     store.saveScratchpad([{ id: "t1", title: "N", content: "<p>keep me</p>" }]);
     await store.setupPassword("master-password-4");

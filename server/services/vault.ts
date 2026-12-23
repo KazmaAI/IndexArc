@@ -86,7 +86,9 @@ export async function indexEntry(
       name: entry.name,
       type: entry.type,
       family: entry.family,
-      value_preview: entry.value.slice(0, 12),
+      // Nothing reads this field. It used to hold the first 12 characters of
+      // the secret; the key stays for older readers, the copy is gone.
+      value_preview: "",
     },
   });
 }
@@ -217,10 +219,8 @@ export async function saveCandidate(
     finalFamily = "note";
   }
 
-  if (!input.allow_incomplete && status !== "saved" && isSecretLike) {
-    // Incomplete secrets are parked into the Unidentified inbox instead of
-    // being rejected — the user reviews them there (see status above).
-  }
+  // Incomplete secrets are parked into the Unidentified inbox instead of
+  // being rejected — the user reviews them there (see status above).
 
   // duplicate name warning handled by caller; we allow save
   const entry = store.createEntry({

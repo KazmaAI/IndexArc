@@ -4,6 +4,7 @@ import type { VaultStore } from "../store.js";
 import type { AppSettings, WatchedFolder } from "../types.js";
 import { isIgnoredDirName, scanFileIntoSession } from "./folderScan.js";
 import { addLog } from "../logs.js";
+import { sendSSE } from "../routes/sse.js";
 import { assertInsideScanRoot, isHosted } from "../hosted.js";
 
 type WatcherHandle = {
@@ -12,6 +13,8 @@ type WatcherHandle = {
   folderPath: string;
   sessionId: string;
   debounce: Map<string, NodeJS.Timeout>;
+  /** The "no open review session" notice was logged once already. */
+  warnedClosed?: boolean;
 };
 
 /** False when any directory between `root` and `file` is on the skip list. */
@@ -123,13 +126,24 @@ export class FolderWatcherManager {
         try {
           if (!isRegularFileInside(handle.folderPath, filePath)) return;
           addLog("WATCH", `Change detected: ${path.basename(filePath)}`);
-          await scanFileIntoSession(
-            this.store,
-            this.getSettings(),
-            handle.sessionId,
-            filePath,
-            false
-          );
+          let merged = await scanFileIntoSession(this.store, this.getSettings(), handle.sessionId, filePath, false);
+          if (!merged) {
+            // The session this watcher was started for has been applied or
+            // discarded. Follow the review session that is open now; without
+            // this the watcher stayed "live" in the UI but merged nothing.
+            const open = this.store.getActiveScanSession();
+            if (open && open.id !== handle.sessionId) {
+              handle.sessionId = open.id;
+              merged = await scanFileIntoSession(this.store, this.getSettings(), open.id, filePath, false);
+            } else if (!handle.warnedClosed) {
+              handle.warnedClosed = true;
+              addLog("WATCH", `Watcher ${folderId.slice(0, 8)} has no open review session; changes wait for the next scan.`);
+            }
+          }
+          if (merged) {
+            handle.warnedClosed = false;
+            sendSSE("folders-changed", { action: "watch-merge", session_id: merged.id });
+          }
         } catch (e: any) {
           addLog("WATCH", `Rescan failed: ${e.message}`);
         }

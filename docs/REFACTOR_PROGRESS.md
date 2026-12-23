@@ -21,7 +21,7 @@ Baseline Vitest: `npx vitest run` exit 0. 67 files, 461 tests passed (9.42s).
 ## Phase 2 — VaultDocumentSurface and parser sandbox
 
 - [x] **2.1 Markdown migration.** Idempotent HTML-to-CommonMark converter. Highlights become `==highlight==`. Underline and text color retire with an explicit loss report, not silent deletion of the words. Strikethrough maps to `~~ ~~`. Pre-migration snapshot hook. Files: `src/lib/noteMarkdown.ts` (replaces the HTML-only path in `src/lib/noteHtml.ts` for storage). Test: `npx vitest run src/lib/noteMarkdown.test.ts`. *(Truth pass 2026-12-10: the converter/export path shipped; canonical Markdown note storage did NOT — notes remain HTML-stored. See INDEXARC_MASTER_PLAN §2b.)*
-- [x] **2.2 Surface shell.** `src/components/surface/VaultDocumentSurface.tsx` powers Scratchpad and `src/documents/DocumentApp.tsx`: breadcrumbs, format pill, line/word/character counts, find/replace, copy-block, Rich lens (TipTap) and Source lens (CodeMirror 6). External files stay read-only until "Enable disk editing". Test: `npx vitest run src/components/surface/`.
+- [x] **2.2 Surface shell.** `src/components/surface/VaultDocumentSurface.tsx` powers Scratchpad and `src/documents/DocumentApp.tsx`: breadcrumbs, format pill, line/word/character counts, find/replace, copy-block, Rich lens (TipTap) and Source lens (CodeMirror 6). External files stay read-only until "Enable disk editing". Test: `npx vitest run src/components/surface/`. *(Truth pass 2026-12-23: `VaultDocumentSurface` is the shared header strip — name, format pill, counts, lens and edit buttons. The editors do not sit inside it, find/replace exists only in the Files window, and the Files rich lens is Milkdown, not TipTap.)*
 - [x] **2.3 CodeMirror in rich notes.** TipTap NodeView around CodeMirror 6 for fenced code. Test: `npx vitest run src/components/surface/codeBlockView.test.tsx`.
 - [x] **2.4 Wikilinks.** Parse `[[Note Title]]`, autocomplete, click-to-open, backlinks panel. Test: `npx vitest run src/components/surface/wikilinks.test.ts`.
 - [x] **2.5 Binary sandbox.** PDF.js (`isEvalSupported: false`), Mammoth, and ExcelJS in a worker plus sandbox iframe. CSP `default-src 'none'`. Structured `postMessage` only. No `window.api`. Extract-text action writes a vault note, never the source file. Test: `npx vitest run src/documents/sandbox/`. *(Truth pass 2026-12-10: shipped as worker-thread parsing with limits — folder scan (R3.1) and Files window (audit 8.2) — not a sandboxed iframe. The iframe/zero-IPC framing did not ship; the renderer sanitizes HTML instead.)*
@@ -29,20 +29,20 @@ Baseline Vitest: `npx vitest run` exit 0. 67 files, 461 tests passed (9.42s).
 ## Phase 3 — text intelligence
 
 - [x] **3.1 Intelligence service.** Editor-agnostic `src/lib/intelligence/TextIntelligenceService.ts`. Tab accepts, Ctrl/Cmd+Right accepts the next word, Escape dismisses. TipTap decorations and a CodeMirror ViewPlugin. Test: `npx vitest run src/lib/intelligence/accept.test.ts`.
-- [x] **3.2 Dictionary worker.** `cspell-lib` EN+AR in a worker. Vault lexicon from app names, env keys, tags, and note titles, wiped on lock. Test: `npx vitest run src/lib/intelligence/lexicon.test.ts`.
-- [x] **3.3 Ollama ghost text.** LRU, 150ms debounce, AbortController, FIM `suffix` for code, `think: false` for prose. Defaults: `qwen2.5-coder:1.5b` and `qwen3.5:0.8b`, with the installed local fallback when the tag is missing. Mock HTTP server for tests. Test: `npx vitest run src/lib/intelligence/ollamaGhost.test.ts`.
-- [x] **3.4 Embeddings.** Batched `POST /api/embed`, incremental reindex, top-3 snippets, `ai_cloud_consent` gate, silent offline degrade. Test: `npx vitest run src/lib/intelligence/embed.test.ts`.
+- [x] **3.2 Dictionary worker.** `cspell-lib` EN+AR in a worker. Vault lexicon from app names, env keys, tags, and note titles, wiped on lock. Test: `npx vitest run src/lib/intelligence/lexicon.test.ts`. *(Truth pass 2026-12-23: the vault lexicon was test-only until audit slice F7 wired it into spellcheck; it is cleared on lock.)*
+- [x] **3.3 Ollama ghost text.** LRU, 150ms debounce, AbortController, FIM `suffix` for code, `think: false` for prose. Defaults: `qwen2.5-coder:1.5b` and `qwen3.5:0.8b`, with the installed local fallback when the tag is missing. Mock HTTP server for tests. Test: `npx vitest run src/lib/intelligence/ollamaGhost.test.ts`. *(Truth pass 2026-12-23: the editor's ghost text goes through `POST /api/autocomplete` on the server. The renderer cannot reach Ollama directly (CSP `connect-src 'self'`), so `generateGhost`, `createGhostDebounce` and `pickLocalModel` in `ollamaGhost.ts` are exercised by their tests only; `LruCache` is the part in use.)*
+- [x] **3.4 Embeddings.** Batched `POST /api/embed`, incremental reindex, top-3 snippets, `ai_cloud_consent` gate, silent offline degrade. Test: `npx vitest run src/lib/intelligence/embed.test.ts`. *(Truth pass 2026-12-23: embeddings run on the server (`server/ai/adapters`, `server/services/ask.ts`). The renderer helpers `embedTexts` and `topSnippets` have tests in `ollamaGhost.test.ts` and no caller; `embed.test.ts` never existed.)*
 
 ## Phase 4 — i18n and power workflows
 
-- [x] **4.1 Arabic plurals.** Keep every key in `src/utils/i18n.ts`. Add ICU-style plural selection via `Intl.PluralRules` for the six Arabic forms, plus locale date and number formatters. Logical CSS where a physical side is currently hardcoded in editor chrome. `dir="auto"` on editor blocks. Test: `npx vitest run src/utils/i18n.plurals.test.ts`.
-- [x] **4.2 Omnibar.** Ctrl/Cmd+K searches entries, env keys, applications, notes, files, and actions, with preview and shortcut hints. File: `src/components/CommandPaletteModal.tsx` evolved, or `src/components/omnibar/`. Test: `npx vitest run src/components/omnibar/`.
+- [x] **4.1 Arabic plurals.** Keep every key in `src/utils/i18n.ts`. Add ICU-style plural selection via `Intl.PluralRules` for the six Arabic forms, plus locale date and number formatters. Logical CSS where a physical side is currently hardcoded in editor chrome. `dir="auto"` on editor blocks. Test: `npx vitest run src/utils/i18n.plurals.test.ts`. *(Truth pass 2026-12-23: `arabicPlural` was test-only until audit slice F7 used it for the note status bar. `formatVaultDate` and `formatVaultNumber` still have no caller.)*
+- [x] **4.2 Omnibar.** Ctrl/Cmd+K searches entries, env keys, applications, notes, files, and actions, with preview and shortcut hints. File: `src/components/CommandPaletteModal.tsx` evolved, or `src/components/omnibar/`. Test: `npx vitest run src/components/omnibar/`. *(Truth pass 2026-12-23: the palette lists navigation, five commands, open notes and vault entries. Applications, env keys, files and archived notes are matched as entry text, not listed as their own results; there is no expiry filter.)*
 - [x] **4.3 Quick capture.** `globalShortcut` in `electron-main.cjs` and CLI `capture` into the unidentified triage inbox. Test: `npx vitest run server/cli.capture.test.ts`.
-- [x] **4.4 Secret rotation.** Optional `expiresAt` on entries, expiring and expired badges, omnibar filter. Test: `npx vitest run server/hygiene.expiry.test.ts`.
+- [x] **4.4 Secret rotation.** Optional `expiresAt` on entries, expiring and expired badges, omnibar filter. Test: `npx vitest run server/hygiene.expiry.test.ts`. *(Truth pass 2026-12-23: the expiry test lives in `server/cli.capture.test.ts`; `server/hygiene.expiry.test.ts` never existed. The badge now uses the shared rule in `src/lib/expiry.ts`.)*
 
 ## Phase 5 — typed IPC, no Express listener
 
-- [x] **5.1 Contracts.** Zod commands for health, notes, and capture, plus an in-process transport. Test: `npx vitest run shared/ipc/`.
+- [x] **5.1 Contracts.** Zod commands for health, notes, and capture, plus an in-process transport. Test: `npx vitest run shared/ipc/`. *(Truth pass 2026-12-23: `shared/ipc/contracts.ts` and `transport.ts` are used by their test only. The app talks over the `indexarc://` bridge and the preload channels.)*
 - [x] **5.2 Leave HTTP.** The Electron utility process sets `INDEXARC_NO_LISTEN=1` and does not bind a TCP port. The window loads `indexarc://app/` and the main process forwards each request into the Express app in memory. The CLI uses the named pipe when `runtime.json` has `pipe`. Vitest still starts a loopback listener for route tests.
 - [x] **5.3 CLI socket.** Newline-framed local pipe. Test: `npx vitest run server/cli.socket.test.ts`. Existing `get` / `run` / `capture` verbs still use the token HTTP API until 5.2.
 
@@ -194,7 +194,47 @@ Inventory: SonarCloud API, 192 issues across 82 files. One commit per green slic
 - [x] **D4. Path-injection review.** Parse worker refuses a file whose extension does not match the parser kind; remaining document-window and developer-script flows (explicit user-chosen paths, already containment-checked) are accepted with targeted `NOSONAR` comments.
 - [x] **D5. Suppression syntax.** The HTML analyzer only matches `//NOSONAR` inside a comment, and the parse-worker suppression moved onto the sink line itself.
 
+## Whole-project audit fixes (2026-12-23)
+
+- [x] **E1. Server fail-closed.** A remove-password that fails after installing the key locks the vault (it used to keep a zeroized key). The CLI pipe survives a client disconnect and caps a frame. Permanent delete of an archived note clears its revisions. SIGINT and SIGTERM both run the full shutdown.
+- [x] **E2. Secrets off disk and logs.** Environment-supplied API keys are no longer copied into `settings.json`. `cli.read` audits the entry id prefix.
+- [x] **E3. Renderer.** A 401 after a finished token load re-acquires the token. The palette's Copy Secret needs a query that names exactly one secret.
+- [x] **E4. Scratchpad.** No saved placeholder note per mount. The save queue keeps rev plus a digest across a lock. Delete and archive drain saves first. Archived wikilinks and open-or-create requests wait for real tab state.
+- [x] **E5. Shell.** Only `indexarc://app` is trusted when the server has no TCP listener. `languagetool.jar` is not read from the working directory and the JVM stops on quit. Document writes follow links first. Ollama startup does not delay the window.
+- [x] **E6. CLI.** `indexarc env` output is inert when sourced. `npm start` runs through `scripts/start-production.cjs`.
+
+First pass verification: `npm run lint` clean, `npx vitest run` 126 files / 676 tests.
+
+Second pass, same day (goal: close every remaining finding):
+
+- [x] **F1. Async routes and store failure paths.** Every async handler on the app is wrapped after mounting (`guardAsyncHandlers`), so a throw is a 500. A failed set-password restores the plaintext vault and companions. `lock()` drops the row-checksum key.
+- [x] **F2. Server gaps.** Spellcheck words from a locked vault or a protected note stay off the public LanguageTool API. Watchers follow the open review session. Snapshot images are checked in the vault's tmp folder. Guard copies prune separately. A lock during a KDF upgrade holds. Smaller items: change events, legacy CLI entries, bounded maps, schema keys, LanguageTool stopped on shutdown.
+- [x] **F3. Shell.** Startup failures show an error. The data folder is resolved once. One link opener. Bounded installer download. The parse worker is re-hashed before each use. Quit flush cannot be cut short; a pending clipboard secret is cleared on exit. Update install needs a finished download and flushes first. Preload subscriptions can be removed. Chromium dictionary downloads are blocked.
+- [x] **F4. Files window grants.** Only files from a native dialog, the command line or a native confirmation can be read; writes and backups need a grant (`shared/doc-grants.cjs`).
+- [x] **F5. Renderer.** Backup restore, close after a failed save, read-only toggle, lock-time state, reload merge, ghost-text spacing, whole-note spellcheck, translations and accessible names.
+- [x] **F6. CLI and native.** Pipe timeout and close handling, honest `status`, https for remote hosts, capture needs the pairing token. `vault-core`: per-blob salt, zeroized key and password.
+- [x] **F7. Dead and unwired code.** Starfield and the TCP transport are gone. Lexicon, Arabic plural forms and the shared expiry rule are wired. Lint fails on unused locals.
+- [x] **F8. CI, Docker, packaging.** Release runs on `published`, verifies SignPath output and refuses an unsigned Windows release unless `ALLOW_UNSIGNED_RELEASE=true`. CI builds and starts the hosted image. The image uses the pinned Rust toolchain and an HTTP health probe. Bundled renderer libraries moved to `devDependencies`; `@types/node` matches Node 24.
+
+Second pass verification (2026-12-23, Windows host): `npm run lint` clean with `noUnusedLocals`; `npx vitest run` 128 files / 689 tests; `cargo test --locked` 6 passed and the addon rebuilt with a seal/open round trip; `npx playwright test` 6 passed; `electron-builder --dir --win` plus `scripts/test-packaged-smoke.cjs` passed, including the new tamper check; `docker build` produced an image that reached `healthy` and stopped on SIGTERM in under a second. Not run: the NSIS installer and installer-preservation test, macOS and Linux packages, and the GitHub workflows themselves (edited, never executed).
+
+Left as they are, on purpose (not slices):
+
+- `HOSTED=1` still requires an existing encrypted vault. `README.md` documents that; a first-run path in hosted mode would be a policy change.
+- Files-window backups under `backups/files/` are plaintext copies of the edited file. Encrypting them needs a key that is available while the vault is locked.
+- Native modules in `app.asar.unpacked/node_modules/@napi-rs` are not in the dist manifest. The manifest is written before electron-builder decides which optional packages ship.
+- Test-only code kept with its tests: `generateGhost`, `embedTexts`, `topSnippets`, `pickLocalModel`, `createGhostDebounce`, `shared/ipc/*`, `migrateNotes`, `src/lib/backupVerify.ts`, `registerCaptureShortcut`, and the Rust `RecordStore`. AGENTS law 6 forbids deleting tests to tidy up; each is noted on its slice above.
+- `scripts/launch-devroot.cjs`, `swap-root.cjs`, `reinstall-local.cjs`, `restore-archive.js`, `verify-integrity.mjs`, `find-vaults.mjs` and `check-live-data.mjs` are hand-run owner tools. They are listed in `docs/DEVELOPER_GUIDE.md` now.
+- `cargo clippy` is not in CI: the component is not installed on the build host, so a clean run could not be confirmed.
+- The public-clipboard fallback in a plain browser still leaves a secret in place when the browser refuses a clipboard read. That is the documented trade-off (never clear something newer).
+
 ## Decisions
+
+- 2026-12-23: `cli.read` audits the entry id prefix, not the secret's name. `docs/design/R6.1-cli.md` said names; `docs/ARCHITECTURE.md` and `server/app.ts` say ids only, and the audit trail is readable while locked. The ids-only rule won and the design note was updated.
+- 2026-12-23: the Files window path-grant model shipped in F4 after all. Grants persist in the main process, and a recent file from before the change is opened after one native confirmation, so recents keep working.
+- 2026-12-23: tested modules with no production caller are kept and labelled, not deleted (AGENTS law 6). Untested dead code was deleted.
+- 2026-12-23: a Windows release with no signing service now fails unless the repository variable `ALLOW_UNSIGNED_RELEASE` is `true`. Shipping unsigned has to be a stated choice.
+- 2026-12-23: desktop spellcheck goes through the server when the public LanguageTool option is on. The server is the process that reads the option and applies the protected-note rule; the shell's engines stay offline.
 
 - Phase 7.5 locked policy: spellcheck routes stay token-only reachable while locked (deliberate, documented in `server/app.ts` + route-matrix). Rationale: endpoints serve only client-supplied words and local dictionaries; public-LT egress remains separately opt-in (`languagetool_enabled`). The deadline/concurrency/cap hardening is the substantive fix.
 - Phase 7.3 Gemini residual: `@google/genai` exposes no fetch/redirect/cap hook, so redirect:"error" cannot be forced inside the SDK. Accepted because the endpoint is Google-fixed https (no user base URL) and oversized output text is discarded post-return. Revisit if the SDK gains transport injection.

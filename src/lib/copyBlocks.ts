@@ -176,10 +176,12 @@ export function copyTextForDomBlock(el: Element): string {
 
 /** HTML → text with the same block rules as `htmlToPlainText` in noteHtml. */
 function fragmentToText(html: string): string {
-  const d = document.createElement("div");
-  d.innerHTML = html
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|h[1-6]|li|tr|blockquote|pre)>/gi, "\n</$1>");
+  // DOMParser builds an inert document: nothing in the fragment is loaded or
+  // run while its text is read.
+  const d = new DOMParser().parseFromString(
+    html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|h[1-6]|li|tr|blockquote|pre)>/gi, "\n</$1>"),
+    "text/html",
+  ).body;
   return (d.textContent || "").replace(/[\u00A0\u1680\u180E\u2000-\u200B\u202F\u205F\u3000]/g, " ");
 }
 

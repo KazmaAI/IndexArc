@@ -221,6 +221,52 @@ describe("scratchpadSaveQueue", () => {
     expect(posts[0].body.base_rev).toBe(1);
   });
 
+  it("locking does not make every note look changed, and keeps the rev for the next save", async () => {
+    let locked = false;
+    (globalThis as any).fetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const body = JSON.parse((init?.body as string) || "{}");
+      posts.push({ url: String(url), body, keepalive: false });
+      if (locked) return { ok: false, status: 423, json: async () => ({ is_locked: true }) } as any;
+      return { ok: true, status: 200, json: async () => ({}) } as any;
+    });
+    setSyncedScratchpadTabs([{ ...tab("a", "note a"), rev: 4 }, { ...tab("b", "note b"), rev: 9 }]);
+    purgeScratchpadMirrorOnLock();
+    locked = true;
+    // The scratchpad unmounts behind the lock screen and flushes what it shows.
+    enqueueScratchpadSave([tab("a", "note a"), tab("b", "note b")]);
+    await drainScratchpadSaves();
+    expect(posts.length).toBe(0);
+    expect(getUnsyncedScratchpadTabs()).toEqual([]);
+    // The flush must not have put the purged text back: a second unchanged
+    // snapshot is still recognised without it.
+    enqueueScratchpadSave([tab("a", "note a"), tab("b", "note b")]);
+    await drainScratchpadSaves();
+    expect(posts.length).toBe(0);
+
+    // After unlock a real edit still carries the rev it was based on.
+    locked = false;
+    enqueueScratchpadSave([tab("a", "note a, edited"), tab("b", "note b")]);
+    await drainScratchpadSaves();
+    expect(posts.map((p) => [p.body.content, p.body.base_rev])).toEqual([["note a, edited", 4]]);
+  });
+
+  it("forgetting a tab drops its held conflict", async () => {
+    (globalThis as any).fetch = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ server_tab: { ...tab("c", "theirs"), rev: 2 } }) }) as any);
+    setSyncedScratchpadTabs([{ ...tab("c", "base"), rev: 1 }]);
+    enqueueScratchpadSave([tab("c", "mine")]);
+    await drainScratchpadSaves();
+    expect(getScratchpadConflicts().map((c) => c.id)).toEqual(["c"]);
+    // Re-flushing the same text must not quietly mark the conflict as saved.
+    enqueueScratchpadSave([tab("c", "mine")]);
+    await drainScratchpadSaves();
+    enqueueScratchpadSave([tab("c", "mine")]);
+    await drainScratchpadSaves();
+    expect(getScratchpadConflicts().map((c) => c.id)).toEqual(["c"]);
+    forgetScratchpadTab("c");
+    expect(getScratchpadConflicts()).toEqual([]);
+    expect(getUnsyncedScratchpadTabs()).toEqual([]);
+  });
+
   it("a newer snapshot of a held tab wins, and a deleted tab is not resurrected", async () => {
     let locked = true;
     (globalThis as any).fetch = vi.fn(async (url: string, init?: RequestInit) => {

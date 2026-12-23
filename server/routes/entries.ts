@@ -15,7 +15,6 @@ import { envKey, findAppKey, normalizeAppName, normalizeEnvName, sameName } from
 export function entriesRoutes(ctx: RouteContext) {
   const r = Router();
   const { store } = ctx;
-  void ctx;
   // Each candidate in a bulk save can trigger an embedding round-trip —
   // cap the batch so one 2 MB body can't enqueue thousands of them.
   const MAX_SAVE_ITEMS = 200;
@@ -72,6 +71,7 @@ export function entriesRoutes(ctx: RouteContext) {
       sendSSE("entries-changed", { action: "save" });
       res.json({ entry });
     } catch (e: any) {
+      addLog("ERROR", `POST /api/entries/save → ${e?.message || e}`);
       res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -164,6 +164,7 @@ export function entriesRoutes(ctx: RouteContext) {
       env: req.body?.env,
     });
     if (!updated) return res.status(404).json({ error: "Not found" });
+    sendSSE("entries-changed", { action: "update", id: req.params.id });
     res.json(updated);
   }));
 

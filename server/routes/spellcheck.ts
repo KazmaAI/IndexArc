@@ -9,6 +9,7 @@ import type { RouteContext, SpellcheckEngines } from "./types.js";
 import spellcheckHelpers from "../../shared/spellcheck.cjs";
 import { validateBody } from "../request-body.js";
 import { BODIES } from "./bodies.js";
+import { protectedAiGuard } from "./ai.js";
 const {
   findMisspelled,
   loadArabicEngine,
@@ -126,6 +127,15 @@ export function createSpellcheckEngines(paths?: PortablePaths): SpellcheckEngine
   };
 }
 
+/** Stop a local LanguageTool JVM this process started (server shutdown). */
+export function stopSpellcheckServices(): void {
+  try {
+    spellcheckHelpers.getLanguageTool?.()?.stopLocalServer?.();
+  } catch {
+    /* best-effort */
+  }
+}
+
 export function spellcheckRoutes(ctx: RouteContext) {
   const r = Router();
   const sp = ctx.spellcheck!;
@@ -145,6 +155,15 @@ export function spellcheckRoutes(ctx: RouteContext) {
     return w;
   };
 
+  // Words from a protected note, or sent while the vault is locked, are
+  // checked by the local engines only: the opt-in public LanguageTool API
+  // must not receive them (the same rule proofread and rewrite follow).
+  const withEgressRule = <T>(req: { body?: any }, run: () => Promise<T>): Promise<T> => {
+    const lt = spellcheckHelpers.getLanguageTool?.();
+    if (lt && typeof lt.runLocalOnly === "function" && protectedAiGuard(ctx.store, req.body?.tab_id)) return lt.runLocalOnly(run);
+    return run();
+  };
+
   r.post("/spellcheck-words", validateBody(BODIES.spellcheck["POST /spellcheck-words"]), async (req, res) => {
     const words: string[] = req.body?.words || [];
     if (!Array.isArray(words)) {
@@ -153,7 +172,7 @@ export function spellcheckRoutes(ctx: RouteContext) {
     if (words.length > MAX_WORDS) {
       return res.status(413).json({ error: `Too many words (max ${MAX_WORDS} per request)` });
     }
-    const bad = await sp.findMisspelled(words, sp.arSpell, sp.enSpell);
+    const bad = await withEgressRule(req, () => sp.findMisspelled(words, sp.arSpell, sp.enSpell));
     res.json({ bad });
   });
 
@@ -163,10 +182,10 @@ export function spellcheckRoutes(ctx: RouteContext) {
       return res.json({ suggestions: [] });
     }
     if (sp.isArabicToken(word)) {
-      const suggestions = await sp.suggestArabicWord(word, sp.arSpell, 8);
+      const suggestions = await withEgressRule(req, () => sp.suggestArabicWord(word, sp.arSpell, 8));
       return res.json({ suggestions });
     }
-    const suggestions = await sp.suggestEnglishWord(word, sp.enSpell, 6);
+    const suggestions = await withEgressRule(req, () => sp.suggestEnglishWord(word, sp.enSpell, 6));
     res.json({ suggestions });
   });
 

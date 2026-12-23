@@ -38,3 +38,10 @@ export class VaultLexicon {
     return [...this.words].filter((word) => word.startsWith(needle)).sort((a, b) => a.localeCompare(b)).slice(0, 8);
   }
 }
+
+/**
+ * The app's lexicon. The scratchpad fills it from the unlocked vault so the
+ * spellchecker does not underline the user's own application names, key
+ * names, labels and note titles; the lock path clears it.
+ */
+export const vaultLexicon = new VaultLexicon();

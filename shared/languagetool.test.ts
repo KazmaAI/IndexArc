@@ -48,3 +48,64 @@ describe("LanguageTool availability state machine", () => {
     expect(jarLookups).toBe(1); // terminal "none" — no per-keystroke respawns
   });
 });
+
+describe("LanguageTool jar discovery", () => {
+  it("never picks up a languagetool.jar from the working directory", async () => {
+    const fs = await import("fs");
+    const os = await import("os");
+    const path = await import("path");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-lt-cwd-"));
+    fs.mkdirSync(path.join(dir, "assets"));
+    fs.writeFileSync(path.join(dir, "languagetool.jar"), "not a real jar");
+    fs.writeFileSync(path.join(dir, "assets", "languagetool.jar"), "not a real jar");
+    const previous = process.cwd();
+    process.chdir(dir);
+    try {
+      const found: string | null = new LanguageToolService()._findJar();
+      expect(found === null || !path.resolve(found).startsWith(path.resolve(dir))).toBe(true);
+    } finally {
+      process.chdir(previous);
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("LanguageTool local-only requests", () => {
+  it("sends nothing to the public API while a local-only request is running", async () => {
+    const previous = process.env.INDEXARC_LT_PUBLIC;
+    process.env.INDEXARC_LT_PUBLIC = "1";
+    try {
+      const svc = new LanguageToolService();
+      svc.mode = "public";
+      svc._ensureAvailable = async () => true;
+      const posts: string[] = [];
+      svc._post = async (url: string) => {
+        posts.push(url);
+        return { matches: [] };
+      };
+      expect(svc.usableNow()).toBe(true);
+      await svc.runLocalOnly(async () => {
+        expect(svc.usableNow()).toBe(false);
+        expect(await svc.check("protected words", "en-US")).toEqual([]);
+      });
+      expect(posts).toEqual([]);
+      expect(svc.usableNow()).toBe(true);
+      await svc.check("ordinary words", "en-US");
+      expect(posts.length).toBe(1);
+
+      // A failing local server must not fall over to the public API either.
+      svc.mode = "local";
+      svc.localUrl = "http://127.0.0.1:1";
+      svc._post = async (url: string) => {
+        posts.push(url);
+        throw new Error("local server down");
+      };
+      await svc.runLocalOnly(() => svc.check("more protected words", "en-US"));
+      expect(posts.filter((u) => u.includes("languagetool.org")).length).toBe(1);
+      expect(svc.mode).toBe("local");
+    } finally {
+      if (previous === undefined) delete process.env.INDEXARC_LT_PUBLIC;
+      else process.env.INDEXARC_LT_PUBLIC = previous;
+    }
+  });
+});

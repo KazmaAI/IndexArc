@@ -25,8 +25,12 @@ async function initLanguageTool() {
   return ltService;
 }
 
+// "Available" means usable for this request. In public mode with egress
+// switched off (setting turned off, vault locked, protected note) the service
+// answers every check with "no matches", which read as "no misspellings":
+// callers must fall back to the local engines instead.
 function isLanguageToolAvailable() {
-  return ltService && ltService.getAvailable();
+  return !!ltService && ltService.getAvailable() && (typeof ltService.usableNow !== "function" || ltService.usableNow());
 }
 
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;

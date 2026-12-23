@@ -26,18 +26,26 @@ contextBridge.exposeInMainWorld("electronAPI", {
   decryptText: (/** @type {string} */ encoded) => ipcRenderer.invoke("text-decrypt", encoded),
   listDocBackups: (/** @type {string} */ filePath) => ipcRenderer.invoke("docs-backups", filePath),
   readDocBackup: (/** @type {string} */ filePath, /** @type {string} */ id) => ipcRenderer.invoke("docs-backup-read", filePath, id),
+  // Every on* subscription returns a function that removes it again, so a
+  // component that subscribes in an effect can unsubscribe in its cleanup.
   onDocsOpen: (/** @type {(paths: string[]) => void} */ cb) => {
-    ipcRenderer.on("docs-open", (_e, paths) => { try { cb(paths || []); } catch {} });
+    const handler = (/** @type {unknown} */ _e, /** @type {string[]} */ paths) => { try { cb(paths || []); } catch {} };
+    ipcRenderer.on("docs-open", handler);
+    return () => ipcRenderer.removeListener("docs-open", handler);
   },
   onDocsRequestClose: (/** @type {() => void} */ cb) => {
-    ipcRenderer.on("docs-request-close", () => { try { cb(); } catch {} });
+    const handler = () => { try { cb(); } catch {} };
+    ipcRenderer.on("docs-request-close", handler);
+    return () => ipcRenderer.removeListener("docs-request-close", handler);
   },
   docsCloseResult: (/** @type {boolean} */ proceed) => ipcRenderer.send("docs-close-result", proceed),
   openFilesWindow: () => ipcRenderer.invoke("docs-open-window"),
   // Quit handshake for the Files window: main asks us to write every dirty
   // file synchronously, then we acknowledge so the process can exit.
   onDocsFlushRequest: (/** @type {() => void} */ cb) => {
-    ipcRenderer.on("docs-flush-request", () => { try { cb(); } catch {} });
+    const handler = () => { try { cb(); } catch {} };
+    ipcRenderer.on("docs-flush-request", handler);
+    return () => ipcRenderer.removeListener("docs-flush-request", handler);
   },
   docsFlushComplete: () => ipcRenderer.send("docs-flush-complete"),
   notifyScratchpadChanged: () => ipcRenderer.send("scratchpad-changed-from-doc"),
@@ -53,9 +61,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Quit handshake: main asks the renderer to flush unsaved notes before the
   // app exits; the renderer answers when its save queue is drained.
   onFlushRequest: (/** @type {() => void} */ cb) => {
-    ipcRenderer.on("flush-request", () => {
-      try { cb(); } catch {}
-    });
+    const handler = () => { try { cb(); } catch {} };
+    ipcRenderer.on("flush-request", handler);
+    return () => ipcRenderer.removeListener("flush-request", handler);
   },
   flushComplete: () => ipcRenderer.send("flush-complete"),
   // Auto-update (shared/updater.cjs). Nothing reaches the network until the
@@ -64,11 +72,16 @@ contextBridge.exposeInMainWorld("electronAPI", {
   downloadUpdate: () => ipcRenderer.invoke("update-download"),
   installUpdate: () => ipcRenderer.invoke("update-install"),
   onUpdateEvent: (/** @type {(name: string, payload: unknown) => void} */ cb) => {
+    /** @type {(() => void)[]} */
+    const off = [];
     for (const name of ["update-progress", "update-ready", "update-error"]) {
-      ipcRenderer.on(name, (_e, payload) => {
+      const handler = (/** @type {unknown} */ _e, /** @type {unknown} */ payload) => {
         try { cb(name, payload); } catch {}
-      });
+      };
+      ipcRenderer.on(name, handler);
+      off.push(() => ipcRenderer.removeListener(name, handler));
     }
+    return () => { for (const fn of off) fn(); };
   },
 });
 

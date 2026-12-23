@@ -1,7 +1,7 @@
 // An application's notes: Scratchpad notes linked to it (tab.app). Anything
 // can go in them: commands, steps, explanations, keys. The text is edited in
 // the Scratchpad; here it is read, copied and opened.
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Loader2, Plus, StickyNote, Unlink } from "lucide-react";
 import { sameName } from "../../../shared/apps";
 import { copyTextToClipboard } from "../../lib/clipboard";

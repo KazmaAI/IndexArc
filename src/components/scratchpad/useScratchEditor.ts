@@ -22,7 +22,6 @@ import { isDefaultNoteTitle } from "../../lib/mergeLoadedTabs";
 import { mergeSyncedScratchpadTab } from "../../scratchpadSaveQueue";
 import { CodeBlockView } from "../surface/codeBlockView";
 import { LINK_RE, suggestTitles } from "../surface/wikilinks";
-import { copyTextToClipboard } from "../../lib/clipboard";
 import type { Dispatch, SetStateAction, RefObject } from "react";
 import type { ScratchTab, NoteBidiMode, Settings } from "../../types";
 
@@ -543,13 +542,9 @@ export function useScratchEditor({ activeId, activeIdRef, bidiMode, contentRef, 
       lastNonEmptyContentRef.current[activeId] = html;
     }
     // BIDI sync
-    const plainForDir = (() => {
-      const d = document.createElement("div");
-      d.innerHTML = (html || "").replace(/<\/(p|div|h[1-6]|li|tr)>/gi, "\n</$1>");
-      const t = d.textContent || "";
-      return t;
-    })();
-    const dir = bidiMode === "auto" ? detectBaseDir(plainForDir) : bidiMode;
+    // The editor already holds the text: no second HTML parse of the whole
+    // note on every keystroke, and none at all when the direction is fixed.
+    const dir = bidiMode === "auto" ? detectBaseDir(tiptap.getText({ blockSeparator: "\n" })) : bidiMode;
     try {
       if (tiptap.view?.dom) {
         tiptap.view.dom.setAttribute("dir", dir);

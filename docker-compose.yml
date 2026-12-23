@@ -30,6 +30,11 @@ services:
     volumes:
       - indexarc-data:/app/data
       - indexarc-workspace:/workspace
+    # The app needs no Linux capability and must not gain privileges.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - private
 
@@ -39,8 +44,10 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:?set your Cloudflare Tunnel token}
+    # The tunnel only starts once the app answers its health probe.
     depends_on:
-      - indexarc
+      indexarc:
+        condition: service_healthy
     networks:
       - private
     # No host ports. In Cloudflare Zero Trust, route the public hostname for

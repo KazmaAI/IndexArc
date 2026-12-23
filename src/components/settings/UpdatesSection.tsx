@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw, Download } from "lucide-react";
 import type { Settings } from "../../types";
 import type { TranslationDict } from "../../utils/i18n";
@@ -25,12 +25,12 @@ export function UpdatesSection({ onPatchSettings, settings, t }: UpdatesSectionP
   const [progress, setProgress] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const subscribed = useRef(false);
 
   useEffect(() => {
-    if (!api?.onUpdateEvent || subscribed.current) return;
-    subscribed.current = true;
-    api.onUpdateEvent((name, payload) => {
+    if (!api?.onUpdateEvent) return;
+    // Unsubscribed on unmount: each visit to Settings used to leave three
+    // more permanent listeners holding stale state setters.
+    return api.onUpdateEvent((name, payload) => {
       if (name === "update-progress") setProgress(Number(payload?.percent) || 0);
       if (name === "update-ready") {
         setReady(true);
@@ -40,7 +40,7 @@ export function UpdatesSection({ onPatchSettings, settings, t }: UpdatesSectionP
         setError(String(payload?.message || ""));
         setProgress(null);
       }
-    });
+    }) || undefined;
   }, [api]);
 
   if (!api?.checkForUpdates) return null; // browser/dev: no updater

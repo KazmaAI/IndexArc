@@ -23,6 +23,9 @@ function fileSizeOrNull(file: string): number | null {
   }
 }
 
+/** Notes that may hold revision history before unknown ids are refused. */
+const MAX_REVISION_GROUPS = 2000;
+
 export function miscRoutes(ctx: RouteContext) {
   const r = Router();
   const { store, audit } = ctx;
@@ -459,6 +462,13 @@ export function miscRoutes(ctx: RouteContext) {
       wordCount: Number(b.wordCount) || 0,
       reason: b.reason ? String(b.reason) : undefined,
     };
+    // Each group holds up to 30 full copies of a note and the whole file is
+    // re-encrypted on every write. Known notes always get their history; ids
+    // the vault has never seen are accepted only up to a fixed number of groups.
+    if (!store.getNoteRevisions(rev.tabId).length && store.noteRevisionGroupCount() >= MAX_REVISION_GROUPS) {
+      const known = store.getScratchpad().some((t: any) => t.id === rev.tabId) || store.getScratchpadArchive().some((t: any) => t.id === rev.tabId);
+      if (!known) return res.status(409).json({ error: "Too many notes have saved history; delete old notes first." });
+    }
     const revisions = store.addNoteRevision(rev);
     res.json({ revisions });
   });
