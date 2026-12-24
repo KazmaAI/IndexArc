@@ -1,11 +1,11 @@
-# IndexArc — portable local vault + AI assistant
+# KazVault — portable local vault + AI assistant
 
 <p align="center">
   <strong>Ultra-Secure, Portable Local Vault + AI Assistant</strong>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/v2.1.0/01-home-dark.png" alt="IndexArc vault home screen" width="100%" />
+  <img src="docs/screenshots/v2.1.0/01-home-dark.png" alt="KazVault vault home screen" width="100%" />
 </p>
 
 <p align="center">
@@ -21,9 +21,9 @@
 
 ## Executive Overview
 
-**IndexArc** is a zero-telemetry, portable personal vault and AI intelligence suite built for developers, engineers, operators, and power users. It provides an all-in-one environment to store, organize, query, and refine sensitive API keys, tokens, secrets, environment configs, shell commands, notes, applications, and private knowledge.
+**KazVault** is a zero-telemetry, portable personal vault and AI intelligence suite built for developers, engineers, operators, and power users. It provides an all-in-one environment to store, organize, query, and refine sensitive API keys, tokens, secrets, environment configs, shell commands, notes, applications, and private knowledge.
 
-Unlike cloud password managers or traditional note apps, **IndexArc keeps vault data local** and stores it next to the executable in a portable directory structure (`data/` + `config/`). Cloud AI providers are optional; they receive processed content only after the user configures a provider and gives cloud consent. You can copy the entire folder onto a USB stick and run it on any computer without administrator privileges. (Deliberate exceptions to a fully trace-free folder: the vault-root registry pointer + AppData marker, emergency-snapshot directories, and the Chromium profile — see SECURITY.md.)
+Unlike cloud password managers or traditional note apps, **KazVault keeps vault data local** and stores it next to the executable in a portable directory structure (`data/` + `config/`). Cloud AI providers are optional; they receive processed content only after the user configures a provider and gives cloud consent. You can copy the entire folder onto a USB stick and run it on any computer without administrator privileges. (Deliberate exceptions to a fully trace-free folder: the vault-root registry pointer + AppData marker, emergency-snapshot directories, and the Chromium profile — see SECURITY.md.)
 
 **Limitations, stated plainly:** there is **no multi-device sync** and **no offline browser vault** (remote use needs the always-on host you set up below; the packaged desktop EXE cannot serve a tunnel). In hosted mode the host decrypts server-side and therefore **sees plaintext while unlocked** — the host is part of your trusted computing base.
 
@@ -32,7 +32,7 @@ Unlike cloud password managers or traditional note apps, **IndexArc keeps vault 
 ## Key Features & Capabilities
 
 ### 🔒 1. Secrets & Key Vault Management
-- **Multi-Extract Ingestion**: Paste a blob of text (e.g. an entire `.env` file or terminal output) and IndexArc automatically parses out all embedded API keys, JWTs, AWS credentials, Telegram IDs, and tokens into individual structured candidates.
+- **Multi-Extract Ingestion**: Paste a blob of text (e.g. an entire `.env` file or terminal output) and KazVault automatically parses out all embedded API keys, JWTs, AWS credentials, Telegram IDs, and tokens into individual structured candidates.
 - **Strict Naming & Freeform Types**: Every secret requires a user-approved name and custom type (`telegram user id`, `github PAT`, `AWS production secret`).
 - **Unidentified Inbox**: Candidates missing names or types are safely parked in the **Needs Review** inbox on Home until you label them.
 
@@ -78,8 +78,8 @@ Download the latest release from GitHub or use the pre-built executables:
 
 | Build Output | Path | Description |
 | :--- | :--- | :--- |
-| **Portable Build** | `dist-desktop/IndexArc-Portable-2.1.0.exe` | Zero installation. Double-click to run directly from USB or any folder. |
-| **Setup Installer** | `dist-desktop/IndexArc-Setup-2.1.0.exe` | Standard Windows installer with Start Menu & Desktop shortcuts. |
+| **Portable Build** | `dist-desktop/KazVault-Portable-2.1.0.exe` | Zero installation. Double-click to run directly from USB or any folder. |
+| **Setup Installer** | `dist-desktop/KazVault-Setup-2.1.0.exe` | Standard Windows installer with Start Menu & Desktop shortcuts. |
 
 > **macOS status (audit 9.5):** macOS builds are **experimental and host-architecture only**. The CI `macos-latest` runners are Apple Silicon, so the bundled `vault-core.node` native addon is arm64 in every mac artifact — Intel Macs cannot load it. Until per-architecture native builds and notarization are funded, treat macOS desktop artifacts as unsupported; use the Docker/web build on macOS.
 
@@ -93,8 +93,8 @@ Download the latest release from GitHub or use the pre-built executables:
 
 #### Step 1: Clone Repository
 ```bash
-git clone https://github.com/Mubder/IndexArc.git
-cd IndexArc
+git clone https://github.com/KazmaAI/KazVault.git
+cd KazVault
 ```
 
 #### Step 2: Install Dependencies
@@ -126,7 +126,7 @@ npm run desktop:win
 
 ## Self-Hosting with Cloudflare Tunnel
 
-Single-owner remote mode (`HOSTED=1`); no multi-tenant accounts. The trusted host runs IndexArc, Cloudflare Tunnel, and your existing **encrypted** vault.
+Single-owner remote mode (`HOSTED=1`); no multi-tenant accounts. The trusted host runs KazVault, Cloudflare Tunnel, and your existing **encrypted** vault.
 
 1. **Cloudflare:** create a Tunnel, add a Public Hostname whose service is `http://indexarc:3000`, and protect it with a Cloudflare Access application allowing only `OWNER_EMAIL`. Copy the tunnel token, team domain, application AUD tag, public `https://` hostname, and owner email.
 2. **Configure:** `cp .env.example .env`. Set `CF_TUNNEL_TOKEN`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `OWNER_EMAIL`, `INDEXARC_ALLOWED_HOSTS`, `INDEXARC_PUBLIC_ORIGIN`, `INDEXARC_API_TOKEN`, and `INDEXARC_SETTINGS_KEY`.
@@ -137,13 +137,13 @@ Single-owner remote mode (`HOSTED=1`); no multi-tenant accounts. The trusted hos
    `INDEXARC_ALLOWED_HOSTS` is the public hostname; `INDEXARC_PUBLIC_ORIGIN` is `https://<public-hostname>` with no trailing slash. Keep `INDEXARC_ALLOW_BOOTSTRAP=0`. `INDEXARC_SETTINGS_KEY_FILE` can point to a mounted base64 32-byte Docker secret instead of `INDEXARC_SETTINGS_KEY`.
 3. **Vault:** restore or mount the existing encrypted data volume at `/app/data`. Note the layout: `INDEXARC_ROOT=/app/data` means vault files live under `/app/data/data/…` inside the volume. Unencrypted or incomplete configuration makes startup fail closed. `INDEXARC_EMERGENCY_DIR`, if set, must remain inside `/app/data`. Optional `TRUSTED_PROXY_IPS` is a comma-separated allowlist, never `*`.
 4. **Run:** `docker compose up -d --build`. The `indexarc-data` and `indexarc-workspace` volumes persist; **no host ports** are published. `cloudflared` reaches `indexarc:3000` on the private bridge. Folder scanning is limited to real directories inside `/workspace`, `/api/fs/list` is disabled, and removing vault encryption is blocked.
-5. **Browser:** open `INDEXARC_PUBLIC_ORIGIN`. Pass Cloudflare Access, then enter `INDEXARC_API_TOKEN` when IndexArc prompts. The token stays in browser memory, not `localStorage`; never put it in URLs. Reload clears it; `clearApiToken()` clears it explicitly.
+5. **Browser:** open `INDEXARC_PUBLIC_ORIGIN`. Pass Cloudflare Access, then enter `INDEXARC_API_TOKEN` when KazVault prompts. The token stays in browser memory, not `localStorage`; never put it in URLs. Reload clears it; `clearApiToken()` clears it explicitly.
 
 **Security model:** Cloudflare Access *and* `X-IndexArc-Token` are both required. Origin and `Sec-Fetch-Site` checks remain enabled. The host runs server-side decryption and is part of your trusted computing base. Self-hosted only; no hosted multi-tenancy, plaintext vault, arbitrary provider URLs, or server-wide filesystem browsing.
 
 ## AI Engine Configuration
 
-IndexArc supports **3 AI Operating Modes**:
+KazVault supports **3 AI Operating Modes**:
 
 ### 1. Local AI Mode (Ollama — 100% Offline & Private)
 1. Install [Ollama](https://ollama.com).
@@ -152,22 +152,22 @@ IndexArc supports **3 AI Operating Modes**:
    ollama pull qwen2.5:7b   # matches the default `ollama_llm_model`
    ollama pull bge-m3       # matches the default `ollama_embed_model`
    ```
-3. Open IndexArc **Settings** tab and set AI Provider to **Local (Ollama)**.
+3. Open KazVault **Settings** tab and set AI Provider to **Local (Ollama)**.
 
 ### 2. Cloud API Mode (Gemini, OpenAI, Groq, OpenRouter, Anthropic)
 1. Get an API key from Google AI Studio, OpenAI, Groq, OpenRouter, or Anthropic.
-2. Open IndexArc **Settings** tab, select your cloud provider, and paste your API key.
+2. Open KazVault **Settings** tab, select your cloud provider, and paste your API key.
 3. Keys are stored locally inside `config/settings.json` — wrapped under an OS-sealed key in packaged desktop builds, and encrypted with `INDEXARC_SETTINGS_KEY` in hosted mode.
 
 ### 3. Heuristic Mode (No AI Required)
-Without any AI provider configured, IndexArc's built-in **regex & rule heuristic engine** continues to parse `.env` files, API tokens, commands, and notes completely offline.
+Without any AI provider configured, KazVault's built-in **regex & rule heuristic engine** continues to parse `.env` files, API tokens, commands, and notes completely offline.
 
 ---
 
 ## Folder Layout & Data Model
 
 ```
-IndexArc/                     ← Copy this entire folder for USB portability
+KazVault/                     ← Copy this entire folder for USB portability
 ├── config/                   ← Application configuration
 │   ├── settings.json         # AI provider, API keys, models, language
 │   ├── user_dict.txt         # Persistent custom dictionary words
@@ -225,7 +225,7 @@ Full technical documentation is located in the [`docs/`](./docs/README.md) direc
 
 ## License
 
-IndexArc is free software: you can redistribute it and/or modify it under the terms of the
+KazVault is free software: you can redistribute it and/or modify it under the terms of the
 **GNU General Public License, version 3** ([LICENSE](./LICENSE)).
 
 Copyright (C) 2026 Mubder

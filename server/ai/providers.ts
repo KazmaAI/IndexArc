@@ -137,7 +137,7 @@ export async function embedText(
   return null;
 }
 
-const ANALYZE_SYSTEM = `You are IndexArc Vault classifier. Extract ALL secrets, tokens, IDs, commands, URLs, and notes from the user paste.
+const ANALYZE_SYSTEM = `You are KazVault classifier. Extract ALL secrets, tokens, IDs, commands, URLs, and notes from the user paste.
 Return STRICT JSON:
 {
   "candidates": [

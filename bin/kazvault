@@ -1,0 +1,5 @@
+#!/bin/sh
+# `kazvault` runs the same CLI as `indexarc`, the name it had before.
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -x "$dir/indexarc" ]; then exec "$dir/indexarc" "$@"; fi
+exec node "$dir/indexarc.mjs" "$@"

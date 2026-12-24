@@ -1,4 +1,4 @@
-# IndexArc Threat Model
+# KazVault Threat Model
 
 Version 2.2 (rev. 2026-12-10, audit remediation) · Scope: the desktop app
 (Electron shell, vault server, document-parse worker, sandboxed renderer),
@@ -45,7 +45,7 @@ Standards mapping with evidence links: [ASVS-L2.md](ASVS-L2.md).
 | Master password / vault key | Password never stored; Argon2id-derived key lives only in the server process while unlocked |
 | Pairing token | Shell memory, server-process env, renderer module memory; new per launch |
 | Recovery code / sealed key | `data/recovery.json` (current vault key sealed to an X25519 public key); the code (the private key) is shown once and never stored |
-| Update channel | GitHub Releases (`Mubder/IndexArc`): installers + `latest*.yml` |
+| Update channel | GitHub Releases (`KazmaAI/KazVault`): installers + `latest*.yml` |
 
 ## 2. Adversaries
 
@@ -309,7 +309,7 @@ an older *encrypted* snapshot (rollback) while locked.
   session (they own the machine).
 - Defending against a same-user process that reads another process's memory
   or environment (A2 beyond the HTTP boundary).
-- Hiding the fact that IndexArc is installed, or how many entries it holds.
+- Hiding the fact that KazVault is installed, or how many entries it holds.
 - Anti-copy protection for portable installs.
 
 ## 5. Prerequisites to full industrial posture

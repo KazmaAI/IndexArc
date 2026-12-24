@@ -342,7 +342,7 @@ export function miscRoutes(ctx: RouteContext) {
       settings: store.getSettingsForDiagnostics(),
       crashes: crashOn ? readCrashes(ctx.paths.logsDir) : [],
     });
-    res.setHeader("Content-Disposition", `attachment; filename="indexarc-diagnostics-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.setHeader("Content-Disposition", `attachment; filename="kazvault-diagnostics-${new Date().toISOString().slice(0, 10)}.json"`);
     res.json(bundle);
   });
 

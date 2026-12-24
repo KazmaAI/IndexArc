@@ -59,7 +59,7 @@ export function AppearanceSection({ onPatchSettings, settings, t }: AppearanceSe
         />
         <div className="flex justify-between items-center text-[11px]" style={{ color: "var(--text-muted)" }}>
           <span style={{ fontSize: `${settings.font_size_en || 14}px`, color: "var(--text)" }}>
-            English Font Preview — IndexArc
+            English Font Preview — KazVault
           </span>
           <span>{settings.font_size_en || 14}px</span>
         </div>
@@ -87,7 +87,7 @@ export function AppearanceSection({ onPatchSettings, settings, t }: AppearanceSe
         />
         <div className="flex justify-between items-center text-[11px]" style={{ color: "var(--text-muted)" }}>
           <span dir="rtl" lang="ar" className="font-arabic" style={{ fontSize: `${settings.font_size_ar || 16}px`, color: "var(--text)" }}>
-            معاينة حجم الخط العربي — IndexArc
+            معاينة حجم الخط العربي — KazVault
           </span>
           <span>{settings.font_size_ar || 16}px</span>
         </div>

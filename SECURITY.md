@@ -1,8 +1,8 @@
 # Security Policy and Repository Cleanliness
 
-This document covers how to report a vulnerability, which versions get fixes, the security architecture of **IndexArc**, and the rules for keeping the repository free of secrets.
+This document covers how to report a vulnerability, which versions get fixes, the security architecture of **KazVault**, and the rules for keeping the repository free of secrets.
 
-As a portable personal vault, maintaining maximum security for user data and zero-exposure for API keys, passwords, and private tokens is a core architectural pillar of IndexArc.
+As a portable personal vault, maintaining maximum security for user data and zero-exposure for API keys, passwords, and private tokens is a core architectural pillar of KazVault.
 
 Related documents: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) (threat model) and [docs/ASVS-L2.md](docs/ASVS-L2.md) (OWASP ASVS L2 and Electron checklist mapping, with evidence and known gaps).
 
@@ -16,13 +16,13 @@ Related documents: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) (threat model) a
 
 Report privately through GitHub private vulnerability reporting (Security Advisories) for this repository:
 
-**<https://github.com/Mubder/IndexArc/security/advisories/new>**
+**<https://github.com/KazmaAI/KazVault/security/advisories/new>**
 
 This is the preferred channel. If you cannot use GitHub, email <b.alfaris@gmail.com> instead. The advisory form keeps the report private between you and the maintainers, lets us collaborate on a fix in a private fork, and is how CVEs are requested. A machine-readable pointer is published at [`public/.well-known/security.txt`](public/.well-known/security.txt) (RFC 9116).
 
 Please include:
 
-* the IndexArc version (Settings → Updates → "Check now" shows it, or see the installer file name) and OS;
+* the KazVault version (Settings → Updates → "Check now" shows it, or see the installer file name) and OS;
 * the affected component (Electron shell, vault server, renderer, storage, updater, build/CI);
 * steps to reproduce or a proof of concept, and the impact you observed;
 * whether the issue needs local access, a malicious file, a malicious web page, or network position.
@@ -53,8 +53,8 @@ Severity uses CVSS v3.1 as a guide, judged against [docs/THREAT-MODEL.md](docs/T
 
 We consider security research carried out in good faith under this policy to be authorized. We will not pursue or support legal action against you for:
 
-* testing IndexArc on systems and data you own or are allowed to test;
-* circumventing protections in IndexArc itself as needed to show a vulnerability;
+* testing KazVault on systems and data you own or are allowed to test;
+* circumventing protections in KazVault itself as needed to show a vulnerability;
 * reporting through the channel above and giving us reasonable time to fix before public disclosure.
 
 Please avoid privacy violations, data destruction and service disruption, do not access data that is not yours, and stop and report as soon as you have shown the issue. If in doubt about whether something is in scope, ask in the advisory first.
@@ -72,14 +72,14 @@ Out of scope: findings that need an attacker who already has administrator/kerne
 
 ## 1. Security Architecture & Threat Model
 
-IndexArc is designed with a **local-first, local-only by default** security posture. The full threat model is in [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+KazVault is designed with a **local-first, local-only by default** security posture. The full threat model is in [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
 
 ### 🛡️ Local Encryption At Rest
 
 * **Cipher:** AES-256-GCM with a fresh random 12-byte IV per write and a mandatory 16-byte authentication tag (shorter tags or IVs are rejected on decrypt).
 * **Key Derivation:** Argon2id (64 MiB memory, t=3, p=4 — Bitwarden-aligned), parameters recorded in every envelope and bound-checked on read, so a tampered file cannot weaken derivation. Vaults created before 2.1 used PBKDF2-HMAC-SHA256 (100,000 iterations); they are re-derived to Argon2id transparently on the next successful unlock.
 * **Storage layout (v2):** `data/vault.json` is a small sealed header that serves as the unlock key check. Entries and the semantic index live in `data/vault.db` (SQLite), one row per record, each sealed separately with additional authenticated data `indexarc:v2:<table>:<id>` so a ciphertext cannot be moved to another row. A keyed row checksum (`rowsum`) detects a row rolled back, removed, or copied in from another vault copy. Notes, archive, revisions and scan sessions are separate encrypted JSON files, each sealed with file-role AAD so envelopes cannot be swapped across files. All of them use one random vault salt, so a single derived key opens them all. See [docs/adr/0001-storage-engine.md](docs/adr/0001-storage-engine.md), including what metadata stays visible at rest (row counts and sizes). Residual: replacing the *entire* data directory with an older consistent copy (wholesale rollback) is not detectable from inside the vault — see `docs/ADR-autonomous-decisions.md` (2026-12-10).
-* **Fail-closed:** if a vault was encrypted but its header is missing or unreadable, IndexArc refuses to unlock and refuses to write plaintext. Unreadable files are quarantined, never overwritten. The same fail-closed rule now covers substitution: tag-less plaintext rows or plaintext protected files found inside an encrypted vault are refused (skipped with a warning / preserved for inspection), never served or re-sealed as legitimate.
+* **Fail-closed:** if a vault was encrypted but its header is missing or unreadable, KazVault refuses to unlock and refuses to write plaintext. Unreadable files are quarantined, never overwritten. The same fail-closed rule now covers substitution: tag-less plaintext rows or plaintext protected files found inside an encrypted vault are refused (skipped with a warning / preserved for inspection), never served or re-sealed as legitimate.
 * **Lock State:** Locking zeroes and drops the derived key in the server process and clears decrypted entries, pasted text and notes from the UI. Auto-lock (5 minutes by default, configurable) counts only real user input — background polling does not keep the vault open. Unlocking requires the master password; failed attempts are throttled with an escalating delay.
 * **Locked-state guarantees:** While locked, a holder of the local API token sees metadata only and may change only cosmetic settings. Emergency restores of snapshots that contain unencrypted data are refused until the vault is unlocked, and restoring ANY snapshot into an encrypted vault requires re-entering the master password (throttled) — an unlocked token alone is not enough. In `HOSTED=1`, plaintext snapshots can never be restored.
 * **Clipboard:** Copied secret values are cleared from the clipboard after 45 seconds (only if the clipboard still holds that value).
@@ -89,7 +89,7 @@ IndexArc is designed with a **local-first, local-only by default** security post
 
 ### 📍 Data outside the portable folder
 
-IndexArc keeps its data in the portable root, with these deliberate exceptions for crash/reinstall recovery: emergency snapshots in `%APPDATA%\IndexArc\emergency` and `~/.IndexArc/emergency` (same encryption as the vault), the vault-root pointer in `HKCU\Software\IndexArc` and `%APPDATA%\IndexArc\vault-root.json`, and Chromium's renderer profile.
+KazVault keeps its data in the portable root, with these deliberate exceptions for crash/reinstall recovery: emergency snapshots in `%APPDATA%\IndexArc\emergency` and `~/.IndexArc/emergency` (same encryption as the vault), the vault-root pointer in `HKCU\Software\IndexArc` and `%APPDATA%\IndexArc\vault-root.json`, and Chromium's renderer profile.
 
 ### 🌐 Network & Process Isolation
 
@@ -109,7 +109,7 @@ IndexArc keeps its data in the portable root, with these deliberate exceptions f
 
 ## 2. Zero-Secrets Policy & Git Hygiene
 
-We enforce a strict **Zero-Secrets Policy** for the IndexArc Git repository. No actual vault data, settings, logs, `.env` configurations, or private API keys must ever be committed to the repository history.
+We enforce a strict **Zero-Secrets Policy** for the KazVault Git repository. No actual vault data, settings, logs, `.env` configurations, or private API keys must ever be committed to the repository history.
 
 ### 🔍 Repository Cleanliness Baseline Audit
 

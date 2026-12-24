@@ -26,7 +26,7 @@ function saveFile(name: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Import from .env / Bitwarden / 1Password / KeePass / IndexArc; export .env or encrypted (R6.2). */
+/** Import from .env / Bitwarden / 1Password / KeePass / KazVault; export .env or encrypted (R6.2). */
 export function PortingSection({ t, encrypted }: { t: T; encrypted: boolean }) {
   // Import
   const fileRef = useRef<HTMLInputElement>(null);

@@ -1,6 +1,7 @@
 import type { HealthReport } from "../../types";
 import type { Dispatch, SetStateAction } from "react";
 import type { TranslationDict } from "../../utils/i18n";
+import { healthLabel } from "../../lib/healthLabels";
 
 export interface HealthBannersProps {
   /** Outside Home: one line with the first issue, details in the health dialog. */
@@ -18,7 +19,7 @@ export function HealthBanners({ compact, health, integrityDismissed, integrityWa
     <>
             {health?.overall === "attention" && compact && (() => {
               const bad = (health.checks ?? []).filter((c) => c.severity === "critical" && !c.ok);
-              const first = bad[0] ? `${bad[0].label}: ${bad[0].detail}` : health.error || health.vault?.error || t("health_vault_unavailable");
+              const first = bad[0] ? `${healthLabel(bad[0], t)}: ${bad[0].detail}` : health.error || health.vault?.error || t("health_vault_unavailable");
               return (
                 <div className="mb-4 flex items-center gap-3 rounded-xl px-4 py-2 text-xs" style={{ background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.35)", color: "var(--text)" }}>
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ background: "var(--danger)", boxShadow: "0 0 8px var(--danger)" }} />
@@ -45,7 +46,7 @@ export function HealthBanners({ compact, health, integrityDismissed, integrityWa
                   <div className="font-semibold mb-0.5">{t("health_attention")} — {t("health_title")}</div>
                   <ul className="list-disc pl-5 text-xs" style={{ color: "var(--text-dim)" }}>
                     {(health.checks ?? []).filter((c) => c.severity === "critical" && !c.ok).slice(0, 3).map((c) => (
-                      <li key={c.id} dir="auto">{c.label}: {c.detail}</li>
+                      <li key={c.id} dir="auto">{healthLabel(c, t)}: {c.detail}</li>
                     ))}
                     {(health.checks ?? []).filter((c) => c.severity === "critical" && !c.ok).length === 0 && (
                       <li dir="auto">{health.error || health.vault?.error || t("health_vault_unavailable")}</li>

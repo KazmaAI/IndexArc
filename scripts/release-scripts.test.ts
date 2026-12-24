@@ -20,7 +20,7 @@ describe("write-app-update-yml (SignPath flow)", () => {
     const yml = fs.readFileSync(path.join(dir, "resources", "app-update.yml"), "utf8");
     expect(parsePublisherNames(yml)).toEqual(["SignPath Foundation"]);
     expect(yml).toMatch(/^provider: github$/m);
-    expect(yml).toMatch(/^owner: "Mubder"$/m);
+    expect(yml).toMatch(/^owner: "KazmaAI"$/m);
     expect(yml).toMatch(/^updaterCacheDirName: "indexarc-updater"$/m);
   });
 
@@ -74,12 +74,12 @@ describe("azure-sign-config (Azure Trusted Signing)", () => {
 describe("refresh-update-manifest (after external signing)", () => {
   it("rewrites sha512 and size and rebuilds the blockmap", () => {
     const dir = tmp();
-    const exe = path.join(dir, "IndexArc-Setup-9.9.9.exe");
+    const exe = path.join(dir, "KazVault-Setup-9.9.9.exe");
     fs.writeFileSync(exe, crypto.randomBytes(300_000));
     fs.writeFileSync(`${exe}.blockmap`, "stale");
     fs.writeFileSync(
       path.join(dir, "latest.yml"),
-      ["version: 9.9.9", "files:", "  - url: IndexArc-Setup-9.9.9.exe", "    sha512: OLD", "    size: 1", "path: IndexArc-Setup-9.9.9.exe", "sha512: OLD", "releaseDate: '2026-11-04T00:00:00.000Z'", ""].join("\n")
+      ["version: 9.9.9", "files:", "  - url: KazVault-Setup-9.9.9.exe", "    sha512: OLD", "    size: 1", "path: KazVault-Setup-9.9.9.exe", "sha512: OLD", "releaseDate: '2026-11-04T00:00:00.000Z'", ""].join("\n")
     );
     execFileSync(process.execPath, [script("refresh-update-manifest.mjs"), dir], { stdio: "pipe" });
 

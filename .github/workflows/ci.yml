@@ -129,6 +129,9 @@ jobs:
   installer-preservation:
     name: Build + reinstall data-preservation proof
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read # the last IndexArc installer is a build artifact
     timeout-minutes: 60
     needs: verify
     steps:
@@ -156,3 +159,18 @@ jobs:
         run: node scripts/test-packaged-smoke.cjs
       - name: Install → write data → reinstall → assert data survived
         run: node scripts/test-installer-preservation.cjs
+      - name: Upgrade a real IndexArc install to KazVault
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Last IndexArc build from main. GitHub deletes it on 2027-03-23.
+          LEGACY_RUN: "51468248865"
+        run: |
+          if ! gh run download "$LEGACY_RUN" --repo "$GITHUB_REPOSITORY" --name IndexArc-Windows-Builds --dir legacy; then
+            if [ "$(date -u +%Y%m%d)" -ge 20270323 ]; then
+              echo "::warning::The last IndexArc installer has expired; the upgrade test did not run."
+              exit 0
+            fi
+            exit 1
+          fi
+          node scripts/test-rebrand-upgrade.cjs

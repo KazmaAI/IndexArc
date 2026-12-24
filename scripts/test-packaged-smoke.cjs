@@ -1,5 +1,5 @@
 // Packaged-app smoke test: launch the electron-builder unpacked app
-// (dist-desktop/win-unpacked/IndexArc.exe) against a fresh temp vault root
+// (dist-desktop/win-unpacked/KazVault.exe) against a fresh temp vault root
 // and verify it reaches first-run password setup over CDP.
 //
 // Why not Playwright's _electron.launch? Packaged builds disable Node CLI
@@ -27,6 +27,17 @@ function freePort() {
       srv.close(() => resolve(port));
     });
   });
+}
+
+// Everything the app writes outside its vault folder goes to the temp root
+// too, so a run never touches the real app on this machine.
+function isolatedEnv(root) {
+  return {
+    ...process.env,
+    INDEXARC_ROOT: root,
+    INDEXARC_EMERGENCY_DIR: path.join(root, "emergency"),
+    INDEXARC_RUNTIME_FILE: path.join(root, "runtime.json"),
+  };
 }
 
 async function waitForPage(port, timeoutMs) {
@@ -87,7 +98,7 @@ function cdpEvaluate(wsUrl, expression, timeoutMs = 15000) {
 async function main() {
   const exe =
     process.platform === "win32"
-      ? path.join(process.cwd(), "dist-desktop", "win-unpacked", "IndexArc.exe")
+      ? path.join(process.cwd(), "dist-desktop", "win-unpacked", "KazVault.exe")
       : null;
   if (!exe || !fs.existsSync(exe)) {
     console.error(`[packaged-smoke] packaged app not found at ${exe}. Run electron-builder first.`);
@@ -98,9 +109,9 @@ async function main() {
   const port = await freePort();
   const logs = [];
   // Dedicated user-data dir: the single-instance lock keys off it, so the
-  // smoke must not collide with a normally-running IndexArc on the machine.
+  // smoke must not collide with a normally-running KazVault on the machine.
   const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${path.join(root, "profile")}`], {
-    env: { ...process.env, INDEXARC_ROOT: root },
+    env: isolatedEnv(root),
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: false,
   });
@@ -149,10 +160,11 @@ async function main() {
 }
 
 // Second proof: the integrity gate actually refuses. One byte is appended to
-// the unpacked server bundle; the app must NOT load its window (it shows an
-// error box instead). The file is restored afterwards.
+// the unpacked server bundle; the app must say why and exit with an
+// error, without loading its window. The reason is read from stderr, so no
+// error box appears on the screen. The file is restored afterwards.
 async function tamperCheck() {
-  const exe = path.join(process.cwd(), "dist-desktop", "win-unpacked", "IndexArc.exe");
+  const exe = path.join(process.cwd(), "dist-desktop", "win-unpacked", "KazVault.exe");
   const target = path.join(process.cwd(), "dist-desktop", "win-unpacked", "resources", "app.asar.unpacked", "dist", "server.cjs");
   let original;
   try {
@@ -164,18 +176,20 @@ async function tamperCheck() {
   const port = await freePort();
   fs.writeFileSync(target, Buffer.concat([original, Buffer.from("\n// tampered\n")]));
   const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${path.join(root, "profile")}`], {
-    env: { ...process.env, INDEXARC_ROOT: root },
-    stdio: "ignore",
+    env: { ...isolatedEnv(root), INDEXARC_ERRORS_TO_STDERR: "1" },
+    stdio: ["ignore", "ignore", "pipe"],
     windowsHide: false,
   });
+  let stderr = "";
+  child.stderr.on("data", (d) => { stderr += d; });
+  const exited = new Promise((resolve) => child.once("close", (code) => resolve({ code })));
   try {
-    let loaded = null;
-    try {
-      loaded = await waitForPage(port, 25_000);
-    } catch {
-      loaded = null; // expected: no app page ever appears
-    }
-    if (loaded) throw new Error(`a modified server bundle was loaded anyway (${loaded.url})`);
+    const page = waitForPage(port, 25_000).then((p) => ({ page: p }), () => ({ timedOut: true }));
+    const result = await Promise.race([exited, page]);
+    if (result.page) throw new Error(`a modified server bundle was loaded anyway (${result.page.url})`);
+    if (result.timedOut) throw new Error("a modified server bundle was not loaded, but the app did not exit either");
+    if (result.code !== 1) throw new Error(`expected exit code 1 for a modified bundle, got ${result.code}`);
+    if (!/server\.cjs: hash mismatch/.test(stderr)) throw new Error(`the refusal did not name the modified file: ${stderr.slice(-400)}`);
     console.log("[packaged-smoke] tamper check OK: a modified dist file is refused");
   } finally {
     try {

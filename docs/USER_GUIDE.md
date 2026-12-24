@@ -1,8 +1,8 @@
-# IndexArc — User Guide
+# KazVault — User Guide
 
-A practical guide to using IndexArc as a personal vault for secrets, API keys, tokens, commands, and notes.
+A practical guide to using KazVault as a personal vault for secrets, API keys, tokens, commands, and notes.
 
-- [What IndexArc is](#what-indexarc-is)
+- [What KazVault is](#what-kazvault-is)
 - [Install & run](#install--run)
 - [First launch](#first-launch)
 - [The interface](#the-interface)
@@ -21,9 +21,9 @@ A practical guide to using IndexArc as a personal vault for secrets, API keys, t
 
 ---
 
-## What IndexArc is
+## What KazVault is
 
-IndexArc keeps your sensitive snippets in **one place**, on **your** machine. You paste raw text — a single key, a whole `.env` file, a shell command, or a note — and IndexArc:
+KazVault keeps your sensitive snippets in **one place**, on **your** machine. You paste raw text — a single key, a whole `.env` file, a shell command, or a note — and KazVault:
 
 1. **Extracts** the important values (multi-extract: one paste can yield many items).
 2. **Classifies** each into a *family*: **secret**, **command**, **note**, or **unknown**.
@@ -43,8 +43,8 @@ You get two build outputs:
 
 | File | Use |
 |------|-----|
-| `IndexArc-Portable-2.1.0.exe` | Double-click to run. No installation. Ideal for a USB stick. |
-| `IndexArc-Setup-2.1.0.exe` | Installer with Start Menu / desktop shortcuts. |
+| `KazVault-Portable-2.1.0.exe` | Double-click to run. No installation. Ideal for a USB stick. |
+| `KazVault-Setup-2.1.0.exe` | Installer with Start Menu / desktop shortcuts. |
 
 - **Portable:** just run the `.exe`. On first run it creates its data folders automatically.
 - **Installer:** run setup, pick a location (default is `C:\Users\<you>\.IndexArc`), and launch from the shortcut.
@@ -87,7 +87,7 @@ Secret values are **masked by default**. Use the reveal (eye) or copy buttons to
 
 1. **Paste** any text into the box on **Home**.
    - Examples: a single API key, an entire `.env` file, a `docker run ...` command, a note in Arabic or English.
-2. Click **Analyze**. IndexArc splits the paste into **candidates** shown right below the box on Home, each with:
+2. Click **Analyze**. KazVault splits the paste into **candidates** shown right below the box on Home, each with:
    - a detected **value**,
    - a suggested **type** (freeform, e.g. `telegram user id`, `github token`),
    - a **family** (secret / command / note / unknown),
@@ -133,7 +133,7 @@ The **Scratchpad** is an advanced multi-tab notepad for working with text before
   - As you type, live AI predictions appear as faint, italicized gray ghost text directly ahead of your typing cursor inside the text box.
   - Includes anti-repetition filtering across all AI backends (Ollama, Gemini, OpenAI, Groq, OpenRouter, Anthropic) so text is never duplicated.
   - Press **`Tab ↹`** or **`Right-Arrow`** to accept the prediction, or press **`Esc`** or type to dismiss it.
-- **Auto-analyze on paste** — paste text and IndexArc detects what it is.
+- **Auto-analyze on paste** — paste text and KazVault detects what it is.
 - **Save to Vault** — if the text is a secret/unknown, save it as a vault secret; otherwise **Save as Note**.
 - **Rephrase & Offline Proofread**:
   - Rewrite text in chosen styles (human, professional, technical, concise, formal, casual).
@@ -157,7 +157,7 @@ The **Library** tab is the full browser for everything in your vault:
 The **Ask** tab has two modes:
 
 ### Search
-Type a natural query in English or Arabic. IndexArc uses **hybrid search** — keyword matching plus semantic (embedding) similarity — and, when an LLM is available, generates a short **answer** alongside the ranked results.
+Type a natural query in English or Arabic. KazVault uses **hybrid search** — keyword matching plus semantic (embedding) similarity — and, when an LLM is available, generates a short **answer** alongside the ranked results.
 
 Examples:
 - `telegram id`
@@ -165,17 +165,17 @@ Examples:
 - `bot bAlfaris_1 token`
 
 ### Rewrite
-Paste text and pick a **style** (human, professional, technical, concise, formal, casual). IndexArc rewrites it using the configured LLM. You can copy the result or restore the original.
+Paste text and pick a **style** (human, professional, technical, concise, formal, casual). KazVault rewrites it using the configured LLM. You can copy the result or restore the original.
 
 ---
 
 ## Folder scanning & watching
 
-IndexArc can scan a folder on **your machine** to find secrets and notes inside files — no upload happens; files are read locally by the app's server.
+KazVault can scan a folder on **your machine** to find secrets and notes inside files — no upload happens; files are read locally by the app's server.
 
 1. Go to the **Folders** tab.
 2. Enter or **Browse** to a folder path, then **Scan**.
-3. IndexArc walks the folder, extracts text from many file types — `.txt`, `.env`, `.json`, source code, and even `.docx`, `.pdf`, `.xlsx` — and produces a **review session** of candidates.
+3. KazVault walks the folder, extracts text from many file types — `.txt`, `.env`, `.json`, source code, and even `.docx`, `.pdf`, `.xlsx` — and produces a **review session** of candidates.
 4. Review, edit types/names, and choose per-item decisions (save / park / discard), or apply in bulk.
 5. Optionally keep the folder **watched** — new/changed files are re-scanned automatically and merged into your review session.
 
@@ -189,7 +189,7 @@ By default the vault is stored as plain JSON on your disk. For sensitive data, e
 
 1. Go to **Settings → Encryption**.
 2. Choose **Set master password** (minimum 4 characters).
-3. IndexArc re-encrypts your vault and vectors with **AES-256-GCM**; the key is derived from your password (PBKDF2, 100,000 iterations).
+3. KazVault re-encrypts your vault and vectors with **AES-256-GCM**; the key is derived from your password (PBKDF2, 100,000 iterations).
 
 Once enabled:
 
@@ -203,12 +203,12 @@ Once enabled:
 
 ## Automatic backups
 
-Every time IndexArc starts, it saves a **timestamped copy** of your vault:
+Every time KazVault starts, it saves a **timestamped copy** of your vault:
 
 - Stored in a `backups/` folder next to your data (e.g. `backups/vault-2026-07-16_22-20-24-722.json`, plus a matching `vectors-*.json`).
 - **Encrypted vaults stay encrypted** in the backup (raw bytes are copied).
 - Backups are **de-duplicated** — if nothing changed since the last one, no new copy is made.
-- IndexArc keeps the **10 most recent** copies and prunes older ones automatically.
+- KazVault keeps the **10 most recent** copies and prunes older ones automatically.
 
 If you ever need to restore, close the app and copy a chosen `backups/vault-*.json` over `data/vault.json` (and the matching `vectors-*.json` over `data/vectors.json`).
 
@@ -216,14 +216,14 @@ If you ever need to restore, close the app and copy a chosen `backups/vault-*.js
 
 ## AI setup (Ollama & cloud)
 
-IndexArc runs without AI, but AI improves extraction, search answers, and rewriting.
+KazVault runs without AI, but AI improves extraction, search answers, and rewriting.
 
 ### Local AI (Ollama) — recommended for privacy
 1. Install [Ollama](https://ollama.com).
 2. Pull a small model, e.g. `qwen2.5:0.5b`, and an embedding model like `nomic-embed-text`.
 3. In **Settings**, set the provider to **Local**.
 
-In the desktop app, the **Setup Checker** can install/start Ollama and pull the model for you, and IndexArc will start Ollama automatically if it's installed.
+In the desktop app, the **Setup Checker** can install/start Ollama and pull the model for you, and KazVault will start Ollama automatically if it's installed.
 
 ### Cloud / API
 In **Settings**, set the provider to **API** or a specific provider and enter the key:
@@ -231,7 +231,7 @@ In **Settings**, set the provider to **API** or a specific provider and enter th
 - **OpenAI**, **Groq**, **OpenRouter**, **Anthropic**, or a **local OpenAI-compatible** endpoint.
 
 ### Auto
-Set the provider to **Auto** and IndexArc picks the best available: Ollama → Gemini → other configured providers → heuristics.
+Set the provider to **Auto** and KazVault picks the best available: Ollama → Gemini → other configured providers → heuristics.
 
 Keys are stored in `config/settings.json` inside your portable folder (or an environment variable in dev).
 
@@ -242,7 +242,7 @@ Keys are stored in `config/settings.json` inside your portable folder (or an env
 In the desktop app:
 
 - **Closing** the window doesn't quit — it **hides to the system tray** so the vault keeps running in the background.
-- The tray icon menu offers **Open IndexArc** and **Exit**.
+- The tray icon menu offers **Open KazVault** and **Exit**.
 - Click the tray icon to bring the window back.
 - Use **Exit** from the tray menu (or the app menu) to fully quit.
 
@@ -256,7 +256,7 @@ Toggle the UI language from the top bar or **Settings**. Both the interface and 
 
 ## Where your data lives
 
-IndexArc is **portable** — all your data sits under a single root folder:
+KazVault is **portable** — all your data sits under a single root folder:
 
 ```
 <root>/
@@ -283,7 +283,7 @@ To force a specific location, set the `INDEXARC_ROOT` environment variable.
 ## Troubleshooting
 
 **"My saved entries disappeared after reinstalling / updating."**
-Your data isn't deleted by updates. The app may just be pointing at a different, empty folder. IndexArc persists its data location (Windows registry + an AppData marker) and restores it on launch. If it still shows empty, set `INDEXARC_ROOT` to the folder that contains your real `data/vault.json`, then relaunch. Check `data/vault.json` file size — a real vault is non-empty.
+Your data isn't deleted by updates. The app may just be pointing at a different, empty folder. KazVault persists its data location (Windows registry + an AppData marker) and restores it on launch. If it still shows empty, set `INDEXARC_ROOT` to the folder that contains your real `data/vault.json`, then relaunch. Check `data/vault.json` file size — a real vault is non-empty.
 
 **"The vault is locked" (HTTP 423) / I can't see my entries.**
 Encryption is enabled and the vault is locked. Enter your master password on the Lock Screen.

@@ -13,7 +13,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const RELEASES_URL = "https://github.com/Mubder/IndexArc/releases";
+const RELEASES_URL = "https://github.com/KazmaAI/KazVault/releases";
 
 /**
  * Reads `publisherName` from app-update.yml (a tiny YAML subset: a scalar or

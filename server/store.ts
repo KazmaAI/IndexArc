@@ -1564,7 +1564,7 @@ export class VaultStore {
     // Tag-less rows under an encrypted vault are tampering by definition;
     // the attacker cannot recompute the keyed rowsum to hide them.
     if (db.hasPlaintextRows()) {
-      return "vault.db records changed outside IndexArc: a record was rolled back to an older copy, removed, or copied in from another copy of the vault. Check your entries; restore from Settings → Emergency Plan if something is missing or old.";
+      return "vault.db records changed outside KazVault: a record was rolled back to an older copy, removed, or copied in from another copy of the vault. Check your entries; restore from Settings → Emergency Plan if something is missing or old.";
     }
     const stored = db.getMeta("rowsum");
     const actual = db.computeRowSum();
@@ -1582,7 +1582,7 @@ export class VaultStore {
         return null;
       }
     } else if (stored.length === 64 && crypto.timingSafeEqual(Buffer.from(stored, "hex"), actual)) return null;
-    return "vault.db records changed outside IndexArc: a record was rolled back to an older copy, removed, or copied in from another copy of the vault. Check your entries; restore from Settings → Emergency Plan if something is missing or old.";
+    return "vault.db records changed outside KazVault: a record was rolled back to an older copy, removed, or copied in from another copy of the vault. Check your entries; restore from Settings → Emergency Plan if something is missing or old.";
   }
 
   private static aad(table: RecordTable, id: string): string {
@@ -2302,7 +2302,7 @@ export class VaultStore {
         const mac = this.computeMac(f);
         macs[name] = mac;
         if (stored[name] && stored[name] !== mac) {
-          warnings.push(`${name} changed since IndexArc last wrote it (unexpected modification or corruption).`);
+          warnings.push(`${name} changed since KazVault last wrote it (unexpected modification or corruption).`);
         }
       }
       atomicWrite(this.paths.manifestFile, JSON.stringify({ version: 1, hmacs: macs }, null, 2));

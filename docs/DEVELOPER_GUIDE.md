@@ -1,6 +1,6 @@
-# IndexArc — Developer Guide
+# KazVault — Developer Guide
 
-For contributors working on the IndexArc codebase.
+For contributors working on the KazVault codebase.
 
 - [Tech stack](#tech-stack)
 - [Repository layout](#repository-layout)
@@ -44,7 +44,7 @@ The app runs in two modes from **one codebase**:
 ## Repository layout
 
 ```
-IndexArc/
+KazVault/
 ├── .github/workflows/desktop-builds.yml   # CI for desktop builds
 ├── assets/            # app/installer icon (icon.png)
 ├── build/installer.nsh  # NSIS installer customization
@@ -136,9 +136,10 @@ Environment variables (all optional):
 | `INDEXARC_SPELLCHECK_DEADLINE_MS` | Overall deadline for one spellcheck batch (default 10000). |
 | `INDEXARC_SEARCH_ROOTS` | Extra folders searched for an existing vault. |
 | `INDEXARC_RUNTIME_FILE` / `INDEXARC_TOKEN_FILE` / `INDEXARC_CLI_BIN` | CLI: where the runtime file, the stored token and the CLI binary live. |
-| `INDEXARC_URL` / `INDEXARC_TOKEN` | CLI: server origin and token, instead of the runtime file and `indexarc login`. |
+| `INDEXARC_ERRORS_TO_STDERR=1` | Desktop: a fatal startup error is written to stderr instead of shown in a box. For automated tests; the app exits either way. |
+| `INDEXARC_URL` / `INDEXARC_TOKEN` | CLI: server origin and token, instead of the runtime file and `kazvault login`. |
 | `INDEXARC_ALLOW_HTTP` | CLI: `1` allows plain http to a host other than this machine. |
-| `INDEXARC_PAIRING_TOKEN` | CLI: the server's pairing token, needed by `indexarc capture` (CLI tokens are read-only). |
+| `INDEXARC_PAIRING_TOKEN` | CLI: the server's pairing token, needed by `kazvault capture` (CLI tokens are read-only). |
 
 Hand-run tools in `scripts/` that no npm script or workflow calls: `launch-devroot.cjs`, `swap-root.cjs` and `reinstall-local.cjs` (local install juggling), `restore-archive.js` and `verify-integrity.mjs` (recovery checks), `find-vaults.mjs` and `check-live-data.mjs` (locating vault data on this machine). Read a script before running it: several assume a Windows profile folder.
 

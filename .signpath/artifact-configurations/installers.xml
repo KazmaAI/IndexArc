@@ -7,10 +7,10 @@
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
-    <pe-file path="IndexArc-Setup-*.exe">
+    <pe-file path="KazVault-Setup-*.exe">
       <authenticode-sign />
     </pe-file>
-    <pe-file path="IndexArc-Portable-*.exe">
+    <pe-file path="KazVault-Portable-*.exe">
       <authenticode-sign />
     </pe-file>
   </zip-file>

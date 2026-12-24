@@ -1,6 +1,6 @@
 # Release & Signing Guide
 
-IndexArc ships unsigned today. Everything below is required before a release
+KazVault ships unsigned today. Everything below is required before a release
 should be called "industrial"; the build system already supports each step.
 
 ## 1. Code signing (Windows first — it is the primary install base)
@@ -19,7 +19,7 @@ should be called "industrial"; the build system already supports each step.
 3. Wire it into `package.json` → `build.win`:
    - `certificateFile` / `certificatePassword` (or `certificateSubjectName`
      for a cert in the Windows store), plus `signingHashAlgorithms: ["sha256"]`.
-4. electron-builder then signs `IndexArc.exe`, `IndexArc-Setup-*.exe`, and
+4. electron-builder then signs `KazVault.exe`, `KazVault-Setup-*.exe`, and
    the uninstaller automatically on `npm run desktop:win`.
 5. Remove `CSC_IDENTITY_AUTO_DISCOVERY: "false"` from
    `.github/workflows/ci.yml` once CI can sign.
@@ -79,7 +79,7 @@ preservation test guards that contract.
   against it before loading the server bundle, and refuses to start on a
   mismatch.
 - **SBOM**: the desktop workflow uploads a CycloneDX `sbom.cdx.json`
-  (production deps) as the `IndexArc-SBOM` artifact. Attach it to the release.
+  (production deps) as the `KazVault-SBOM` artifact. Attach it to the release.
 - **Dependabot**: weekly grouped npm and GitHub Actions updates. Actions are
   pinned to commit SHAs and workflows run with `permissions: contents: read`.
 
@@ -92,7 +92,7 @@ Details are in [BUILD_AND_RELEASE.md](./BUILD_AND_RELEASE.md#release-trust-fuses
 - [ ] `npm audit --audit-level=high` clean.
 - [ ] Version bumped in `package.json`; `CHANGELOG.md` `[Unreleased]` moved under the new version; tag `vX.Y.Z`.
 - [ ] Built on a clean machine: `npm run desktop:win` (`check:dist` confirms the dist manifest).
-- [ ] `npx @electron/fuses read --app dist-desktop/win-unpacked/IndexArc.exe` shows the fuse table from section 3.
+- [ ] `npx @electron/fuses read --app dist-desktop/win-unpacked/KazVault.exe` shows the fuse table from section 3.
 - [ ] `sbom.cdx.json` from CI attached to the release.
 - [ ] Fresh-VM smoke test: install → first-run master-password gate → save
       an entry → quit → reinstall → entry still present, no unlock prompt

@@ -1,4 +1,4 @@
-# IndexArc — Build & Release
+# KazVault — Build & Release
 
 How to produce distributable builds, how packaging works, and — critically — how user data survives updates and reinstalls.
 
@@ -79,13 +79,13 @@ Produces (signed):
 
 | File | Description |
 |------|-------------|
-| `dist-desktop/IndexArc-Portable-2.1.0.exe` | Single portable executable (no install). Extracts to a temp dir at runtime. |
-| `dist-desktop/IndexArc-Setup-2.1.0.exe` | NSIS installer with Start Menu / desktop shortcuts. |
+| `dist-desktop/KazVault-Portable-2.1.0.exe` | Single portable executable (no install). Extracts to a temp dir at runtime. |
+| `dist-desktop/KazVault-Setup-2.1.0.exe` | NSIS installer with Start Menu / desktop shortcuts. |
 
 Unpacked (for debugging):
 
 ```bash
-npm run desktop:pack   # → dist-desktop/win-unpacked/IndexArc.exe
+npm run desktop:pack   # → dist-desktop/win-unpacked/KazVault.exe
 ```
 
 > **Portable note:** the portable exe unpacks to a random `%TEMP%` folder, so its `process.execPath` isn't a stable data location. It relies on the **persisted registry root** to find your vault (see [Data safety](#data-safety-on-update--reinstall)).
@@ -98,7 +98,7 @@ npm run desktop:pack   # → dist-desktop/win-unpacked/IndexArc.exe
 npm run desktop:mac
 ```
 
-Outputs under `dist-desktop/`: `IndexArc-2.1.0-mac-x64.dmg` / `…-arm64.dmg` plus zip archives. Apple signing/notarization is **not configured** yet — add certificates under `build.mac` for distribution outside your own Mac.
+Outputs under `dist-desktop/`: `KazVault-2.1.0-mac-x64.dmg` / `…-arm64.dmg` plus zip archives. Apple signing/notarization is **not configured** yet — add certificates under `build.mac` for distribution outside your own Mac.
 
 ---
 
@@ -108,7 +108,7 @@ Outputs under `dist-desktop/`: `IndexArc-2.1.0-mac-x64.dmg` / `…-arm64.dmg` pl
 npm run desktop:linux
 ```
 
-Outputs: `IndexArc-2.1.0-linux-x64.AppImage` and `IndexArc-2.1.0-linux-x64.tar.gz`.
+Outputs: `KazVault-2.1.0-linux-x64.AppImage` and `KazVault-2.1.0-linux-x64.tar.gz`.
 
 ---
 
@@ -116,7 +116,7 @@ Outputs: `IndexArc-2.1.0-linux-x64.AppImage` and `IndexArc-2.1.0-linux-x64.tar.g
 
 Defined in `package.json` under `"build"`. Key points:
 
-- `appId`: `com.indexarc.vault`; `productName`: `IndexArc`; `icon`: `assets/icon.png`.
+- `appId`: `com.indexarc.vault`; `productName`: `KazVault`; `icon`: `assets/icon.png`.
 - `directories.output`: `dist-desktop`, `buildResources`: `assets`.
 - `asar: true` with `asarUnpack` as above; `electronFuses` as in [Release trust](#release-trust-fuses-dist-manifest-sbom).
 - **`files`** — includes `dist/**/*`, `public/**/*`, `dictionaries/**/*`, `shared/**/*`, `electron-main.cjs`, `preload.cjs`, `dist-manifest.json`, `package.json`, excludes `*.test.*` files, and **excludes all user data**:
@@ -162,13 +162,13 @@ Artifacts are **unsigned** today. Windows release builds will be signed through 
 
 | Fuse | Value | Effect |
 |------|-------|--------|
-| `runAsNode` | off | `ELECTRON_RUN_AS_NODE=1 IndexArc.exe` can no longer be used as a general Node.js interpreter |
+| `runAsNode` | off | `ELECTRON_RUN_AS_NODE=1 KazVault.exe` can no longer be used as a general Node.js interpreter |
 | `enableNodeOptionsEnvironmentVariable` | off | `NODE_OPTIONS` (e.g. `--require evil.js`) is ignored |
 | `enableNodeCliInspectArguments` | off | `--inspect` / `--inspect-brk` cannot attach a debugger |
 | `enableEmbeddedAsarIntegrityValidation` | on | `app.asar` is checked against the hash embedded in the executable (Windows/macOS) |
 | `onlyLoadAppFromAsar` | on | Electron refuses to load the app from a loose `resources/app/` folder |
 
-Check a build with `npx @electron/fuses read --app dist-desktop/win-unpacked/IndexArc.exe`.
+Check a build with `npx @electron/fuses read --app dist-desktop/win-unpacked/KazVault.exe`.
 
 Once the executable is signed, these fuses also stop an attacker from swapping `app.asar` or injecting code through the environment. Until it is signed, an attacker can still replace the whole executable.
 
@@ -178,7 +178,7 @@ Once the executable is signed, these fuses also stop an attacker from swapping `
 
 1. `npm run build` ends with `scripts/write-dist-manifest.cjs`, which writes **`dist-manifest.json`** (sha256 of every `dist/` file except source maps) to the project root. The file is gitignored.
 2. electron-builder packs `dist-manifest.json` **inside `app.asar`**, where the integrity fuse protects it.
-3. In a packaged app, `startBackendServer` (`electron-main.cjs`) calls `shared/verify-dist.cjs` **before** `require()`-ing `dist/server.cjs`. A missing manifest, a missing file or a hash mismatch shows the "IndexArc — build incomplete" dialog and exits. Dev runs (`!app.isPackaged`) skip the check.
+3. In a packaged app, `startBackendServer` (`electron-main.cjs`) calls `shared/verify-dist.cjs` **before** `require()`-ing `dist/server.cjs`. A missing manifest, a missing file or a hash mismatch shows the "KazVault — build incomplete" dialog and exits. Dev runs (`!app.isPackaged`) skip the check.
 4. `npm run check:dist` runs the same verification, so a stale manifest fails the build before packaging.
 
 If you edit anything in `dist/` after `npm run build`, run the build again. A manifest from an older build will fail the check.
@@ -191,7 +191,7 @@ If you edit anything in `dist/` after `npm run build`, run the build again. A ma
 npx --yes @cyclonedx/cyclonedx-npm --omit dev --output-file sbom.cdx.json
 ```
 
-It is uploaded as the `IndexArc-SBOM` workflow artifact. Attach it to the GitHub release next to the installers.
+It is uploaded as the `KazVault-SBOM` workflow artifact. Attach it to the GitHub release next to the installers.
 
 ### Dependency updates
 
@@ -216,7 +216,7 @@ A quick manual check that an update-style launch keeps data:
 
 1. Ensure a real vault exists (non-empty `data/vault.json`) and the registry root points at it:
    `reg add "HKCU\Software\IndexArc" /v Root /t REG_SZ /d "<path-to-root>" /f`
-2. Launch the freshly built `IndexArc-Portable-2.1.0.exe` (no `INDEXARC_ROOT` env).
+2. Launch the freshly built `KazVault-Portable-2.1.0.exe` (no `INDEXARC_ROOT` env).
 3. Query `GET http://127.0.0.1:3000/api/status` and confirm `portable_root` points at your vault and `stats.total_saved` matches your entry count.
 
 ---
@@ -242,7 +242,7 @@ CI: `.github/workflows/desktop-builds.yml` automates desktop builds.
 Build to a local path:
 ```bash
 npm run build
-npx electron-builder --win portable nsis --x64 --config.directories.output=C:\Users\%USERNAME%\IndexArc-build
+npx electron-builder --win portable nsis --x64 --config.directories.output=C:\Users\%USERNAME%\KazVault-build
 ```
 
 **Signing fails.**

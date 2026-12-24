@@ -70,9 +70,9 @@ export function CliSection({ t, encrypted }: { t: T; encrypted: boolean }) {
       </h2>
       <p className="text-[11px] leading-relaxed" style={{ color: "var(--text-dim)" }}>{t("cli_desc")}</p>
       <pre className="text-[11px] rounded-lg p-2 overflow-x-auto" style={{ ...field, fontFamily: "var(--font-mono)" }}>
-{`indexarc login
-indexarc get STRIPE_SECRET
-indexarc run --label my-app -- npm start`}
+{`kazvault login
+kazvault get STRIPE_SECRET
+kazvault run --label my-app -- npm start`}
       </pre>
 
       {fresh && (

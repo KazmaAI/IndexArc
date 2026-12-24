@@ -69,7 +69,7 @@ export function loadApiToken(force = false, stale?: string | null): Promise<stri
     }
 
     if (isRemoteBrowserSession() && typeof window.prompt === "function" && !promptCancelled) {
-      const entered = window.prompt("Enter this IndexArc server's X-IndexArc-Token. It is kept in browser memory only for this session.");
+      const entered = window.prompt("Enter this KazVault server's X-IndexArc-Token. It is kept in browser memory only for this session.");
       if (entered?.trim()) {
         setApiToken(entered);
         return cachedToken;

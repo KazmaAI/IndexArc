@@ -28,6 +28,7 @@
     "shared/file-assoc.cjs",
     "shared/ipc-trust.cjs",
     "shared/languagetool.cjs",
+    "shared/settings-key.cjs",
     "shared/spellcheck.cjs",
     "shared/updater.cjs",
     "shared/verify-dist.cjs"

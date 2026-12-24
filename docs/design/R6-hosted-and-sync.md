@@ -13,7 +13,7 @@
 
 | # | Goal |
 |---|---|
-| G1 | **Hosted mode (R6.4):** one IndexArc server on a machine the user owns (home server, NAS, VPS), reachable from a browser on other devices, with session auth that is safe off-loopback. |
+| G1 | **Hosted mode (R6.4):** one KazVault server on a machine the user owns (home server, NAS, VPS), reachable from a browser on other devices, with session auth that is safe off-loopback. |
 | G2 | **Sync (R6.5a):** the same vault on several devices of **one user**, end-to-end encrypted. The sync backend stores only sealed rows and cannot read, forge, reorder or silently drop them. |
 | G3 | Both reuse storage v2 (per-record AES-256-GCM rows) instead of a second storage format. |
 | G4 | Every claim in this doc gets a test or a pentest item before it ships (roadmap bars 3, 6, 7). |
@@ -270,7 +270,7 @@ Assets as in [THREAT-MODEL.md §1](../THREAT-MODEL.md#1-assets), plus: **session
 | Internet attacker | Online password guessing, credential stuffing | Per-IP limits, account lockout, Argon2id cost per guess, 12-character minimum, breached-password check, optional WebAuthn second factor; recommend VPN-only exposure | A weak password plus Internet exposure; a lockout can be used for DoS (the recovery code bypasses it) |
 | Internet attacker | Argon2id CPU and memory DoS | Concurrency cap of 2 KDF runs, per-IP limits before the KDF runs | Availability only |
 | Malicious web page | CSRF, DNS rebinding | SameSite=Strict, CSRF token, `Origin` check, Host allowlist from config | A same-site XSS on a sibling subdomain (stopped by the CSRF token + Origin check) |
-| XSS in the IndexArc UI | Steal secrets in the page | Existing CSP (`script-src 'self'`), DOMPurify on notes, HttpOnly cookie | XSS still reads anything the page shows; same as desktop |
+| XSS in the KazVault UI | Steal secrets in the page | Existing CSP (`script-src 'self'`), DOMPurify on notes, HttpOnly cookie | XSS still reads anything the page shows; same as desktop |
 | **Compromised server host** (root, NAS firmware, container escape, malicious image) | Read the key from memory, log the password, serve a malicious UI | **None while unlocked. Stated in the docs.** Auto-lock limits the time window; images pinned by digest; read-only filesystem; no capabilities | **Full compromise.** Users who do not trust the host should use sync instead (3.5). |
 | Malicious co-tenant (other containers or users on the NAS) | Read volumes, reach the container port | Container on an internal network; volumes owned by uid `node`, mode 0700; scanner and fs browser off (no path traversal into other volumes) | A co-tenant with root or Docker-socket access = compromised host |
 | Stolen server disk or backups | Offline guessing | Argon2id, at-rest encryption unchanged; settings key kept apart as a Docker secret | Password strength |

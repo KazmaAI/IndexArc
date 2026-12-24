@@ -93,7 +93,7 @@ export const openrouterAdapter = compatAdapter({
   model: (s) => s.openrouter_llm_model,
   ready: (s) => !!s.openrouter_api_key,
   isLocal: () => false,
-  headers: { "X-Title": "IndexArc" },
+  headers: { "X-Title": "KazVault" },
 });
 
 const localCompat = compatAdapter({

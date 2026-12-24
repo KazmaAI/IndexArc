@@ -183,7 +183,7 @@ describe("R6.1 CLI access", () => {
     const capture = await runCli(["capture", "note to self"], env);
     expect(capture.code).toBe(4);
     expect(capture.stderr).toMatch(/INDEXARC_PAIRING_TOKEN/);
-    // Some other server on the port is not reported as a working IndexArc.
+    // Some other server on the port is not reported as a working KazVault.
     const other = http.createServer((_req, res) => { res.statusCode = 404; res.end("nope"); });
     await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
     try {

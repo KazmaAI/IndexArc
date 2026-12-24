@@ -591,7 +591,7 @@ export default function DocumentApp() {
   return (
     <div className="h-full flex flex-col" style={{ background: "var(--bg-app, #0a0f1e)", color: "var(--text)" }}>
       <header className="flex items-center gap-3 px-4 h-14 shrink-0">
-        <div className="font-semibold">IndexArc</div>
+        <div className="font-semibold">KazVault</div>
         <div className="text-xs" style={{ color: "var(--text-muted)" }}>{t("docs_title")}</div>
       </header>
       <div className="px-4 pb-2 relative">

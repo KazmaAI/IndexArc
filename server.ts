@@ -23,7 +23,7 @@ import os from "os";
 
 function startupConfigFailure(error: unknown): never {
   const message = error instanceof Error ? error.message : "Invalid startup configuration";
-  console.error(`IndexArc startup failed: ${message}`);
+  console.error(`KazVault startup failed: ${message}`);
   process.exit(1);
 }
 
@@ -138,7 +138,7 @@ try {
   parentPort?.postMessage({ type: "napi", version: null, roundTrip: false, error: message });
 }
 
-addLog("SYSTEM", `IndexArc Vault portable root: ${paths.root}`);
+addLog("SYSTEM", `KazVault portable root: ${paths.root}`);
 addLog("SYSTEM", `Data → ${paths.dataDir} | Config → ${paths.configDir}`);
 
 // Startup census: which folder is actually serving, and how much is in it.
@@ -327,7 +327,7 @@ async function startServer() {
     // Port discovery for the `indexarc` CLI (no secret in it).
     writeRuntimeFile(addr.port, HOST);
     addLog("SYSTEM", `Vault server listening on http://${HOST}:${addr.port}`);
-    console.log(`IndexArc Vault → http://${HOST}:${addr.port}`);
+    console.log(`KazVault → http://${HOST}:${addr.port}`);
     console.log(`Portable root → ${paths.root}`);
     try {
       watchers.restoreFromStore();

@@ -10,7 +10,7 @@ import crypto from "crypto";
 // "save" is what a save writes to storage: the sealed entry row plus its
 // vector row. "ask" is the local Ask pipeline (keyword scoring of all
 // entries, then the vector re-rank over every row); the embedding call and
-// the LLM answer are stubbed, since they time the model, not IndexArc.
+// the LLM answer are stubbed, since they time the model, not KazVault.
 //
 // Results go to stdout and, when BENCH_OUT is set, to a JSON file the CI job
 // publishes in its summary.

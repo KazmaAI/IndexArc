@@ -147,7 +147,7 @@ async function main() {
     console.log(`Copied repo .prev reference to ${livePrev}`);
   }
 
-  console.log("\nRestart the IndexArc app to see the restored archived notes.");
+  console.log("\nRestart the KazVault app to see the restored archived notes.");
 }
 
 main().catch((e) => {

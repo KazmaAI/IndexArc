@@ -48,7 +48,7 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 RUN mkdir -p /app/data && chown -R node:node /app/data
 USER node
 
-# Expose port 3000 (IndexArc defaults)
+# Expose port 3000 (KazVault defaults)
 EXPOSE 3000
 
 # Set portable environment directories. VOLUME keeps vault data across

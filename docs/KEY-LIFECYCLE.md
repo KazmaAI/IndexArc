@@ -1,6 +1,6 @@
 # Key lifecycle
 
-Every key and secret IndexArc creates, where it lives, how it changes, and how
+Every key and secret KazVault creates, where it lives, how it changes, and how
 it ends. This is the reference for ASVS V6.4 (key management). The threat model
 is in [THREAT-MODEL.md](THREAT-MODEL.md); the requirement mapping is in
 [ASVS-L2.md](ASVS-L2.md).
@@ -19,7 +19,7 @@ All paths are relative to the data root (the install folder, or
 | **File AAD labels** | fixed: `indexarc:file:v1:<role>` | in each envelope (authenticated) | n/a | n/a | n/a |
 | **Row-checksum key** | HKDF-SHA256(vault key, `indexarc:rowsum:v1`) | memory only (cached per vault key) | while unlocked | with the vault key | dropped with the vault key |
 | **CLI token digest key** | HKDF-SHA256(vault key, `indexarc:cli-token:v1`) | memory only | while unlocked | with the vault key | dropped with the vault key |
-| **CLI tokens** | 32 bytes CSPRNG, prefixed | user's machine only (`indexarc login` file, mode 0600); the app keeps HMAC digests in `data/cli-tokens.json` | until revoked | revoke in Settings → CLI access | revoked one by one, or **all** on any re-key |
+| **CLI tokens** | 32 bytes CSPRNG, prefixed | user's machine only (`kazvault login` file, mode 0600); the app keeps HMAC digests in `data/cli-tokens.json` | until revoked | revoke in Settings → CLI access | revoked one by one, or **all** on any re-key |
 | **Recovery key pair** (X25519) | CSPRNG at "Create recovery key" | private key: shown once as the recovery code, never stored; public key in `data/recovery.json` | until replaced or removed | "Create recovery key" again | "Remove recovery key" deletes `recovery.json` |
 | **Recovery seal** | vault key sealed to the recovery public key (ephemeral X25519 + HKDF-SHA256 + AES-256-GCM, AAD `indexarc:recovery:vault-key:v1`) | `data/recovery.json` | until the next key change | resealed automatically after every key change | removed with the recovery key |
 | **Settings wrap key** (256-bit) | CSPRNG, packaged builds only | `config/settings.key.enc`, wrapped by the OS (`safeStorage`: DPAPI, Keychain, libsecret); unwrapped by the shell and passed to the server in its environment | for the life of the OS user profile | not rotated | never deleted automatically: deleting it orphans the API keys wrapped with it |

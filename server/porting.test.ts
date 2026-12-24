@@ -120,7 +120,7 @@ describe("password-manager formats", () => {
   });
 });
 
-describe("encrypted IndexArc export", () => {
+describe("encrypted KazVault export", () => {
   it("round-trips; wrong passphrase and tampering fail; short passphrase refused", async () => {
     const entries = [entry("A", "value-a", { notes: "n" }), entry("B", "value-b", { family: "note", type: "note" })];
     const file = await buildEncryptedExport(entries, "correct horse battery");

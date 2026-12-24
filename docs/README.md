@@ -1,6 +1,6 @@
-# IndexArc Documentation
+# KazVault Documentation
 
-**IndexArc** is a portable, local-first personal vault. Paste secrets, API keys, tokens, commands, and notes; the app multi-extracts values, requires a **name** for every secret, parks unidentified items until you label them, and answers questions in **English and Arabic** — all backed by optional local (Ollama) or cloud (Gemini/OpenAI-compatible) AI, with a deterministic heuristic fallback when no AI is available.
+**KazVault** is a portable, local-first personal vault. Paste secrets, API keys, tokens, commands, and notes; the app multi-extracts values, requires a **name** for every secret, parks unidentified items until you label them, and answers questions in **English and Arabic** — all backed by optional local (Ollama) or cloud (Gemini/OpenAI-compatible) AI, with a deterministic heuristic fallback when no AI is available.
 
 Everything lives in **one folder** (USB-safe), with optional AES-256-GCM encryption and automatic timestamped backups.
 

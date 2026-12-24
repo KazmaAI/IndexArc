@@ -258,7 +258,7 @@ class LanguageToolService {
           hostname: urlObj.hostname,
           port: urlObj.port || (urlObj.protocol === "https:" ? 443 : 80),
           path: urlObj.pathname,
-          headers: { "User-Agent": "IndexArc/2.0" },
+          headers: { "User-Agent": "KazVault/2.0" },
         },
         (res) => {
           res.resume();
@@ -320,7 +320,7 @@ class LanguageToolService {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "User-Agent": "IndexArc/2.0",
+        "User-Agent": "KazVault/2.0",
       },
     }, JSON.stringify(body));
   }
