@@ -229,6 +229,7 @@ Left as they are, on purpose (not slices):
 - The public-clipboard fallback in a plain browser still leaves a secret in place when the browser refuses a clipboard read. That is the documented trade-off (never clear something newer).
 
 ## Decisions
+- 2026-12-24 SonarCloud decision (duplication): `src/utils/i18n.ts` is excluded from the duplicate-code check only (`.sonarcloud.properties`, approved by the owner). It holds the same keys per language by design, so any wording change in both counted as copied code. All other rules still apply to it.
 - 2026-12-24 rebrand to KazVault: only the name people see changed. Encryption labels, the data folders, registry key, app id, package name, URL scheme, token header and `INDEXARC_*` variables keep the old name so existing vaults open (table in `docs/ARCHITECTURE.md`, "KazVault name"). The GitHub repository is now `KazmaAI/KazVault`; GitHub redirects the old address. History files (this one, `CHANGELOG.md`, audits, ADRs) keep the name that was true when they were written.
 
 - 2026-12-23: `cli.read` audits the entry id prefix, not the secret's name. `docs/design/R6.1-cli.md` said names; `docs/ARCHITECTURE.md` and `server/app.ts` say ids only, and the audit trail is readable while locked. The ids-only rule won and the design note was updated.
