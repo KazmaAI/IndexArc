@@ -207,6 +207,10 @@ app.disableHardwareAcceleration();
  *
  * IMPORTANT: user secrets must never be baked into the installer/package.
  */
+// Launched with an explicit vault root (tests, power users)? Read once, here:
+// startBackendServer later sets the same variable for the server process.
+const STARTED_WITH_ROOT_OVERRIDE = !!process.env.INDEXARC_ROOT;
+
 const REG_KEY = "HKCU\\Software\\IndexArc";
 const REG_VALUE = "Root";
 
@@ -2085,7 +2089,7 @@ handleTrusted("file-assoc", async (_e, kind, enabled) => {
 
 /** After an update renamed the exe, the file types the user turned on still name the old one. */
 async function repairFileAssociations() {
-  if (process.platform !== "win32" || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR || process.env.INDEXARC_ROOT) return; // not for portable or test runs
+  if (process.platform !== "win32" || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR || STARTED_WITH_ROOT_OVERRIDE) return; // not for portable or test runs
   for (const kind of Object.keys(fileAssoc.KINDS)) {
     const plan = fileAssoc.associationPlan(kind, process.execPath);
     if (!plan) continue;
