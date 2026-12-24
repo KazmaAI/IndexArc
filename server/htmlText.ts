@@ -22,6 +22,15 @@ function decodeEntity(entity: string, decimal: string | undefined, hex: string |
 }
 
 const HIDDEN_OPEN = /<(script|style|template|noscript|svg|math|iframe)\b/gi;
+const HIDDEN_CLOSE: Record<string, RegExp> = {
+  script: /<\/script\s*>/gi,
+  style: /<\/style\s*>/gi,
+  template: /<\/template\s*>/gi,
+  noscript: /<\/noscript\s*>/gi,
+  svg: /<\/svg\s*>/gi,
+  math: /<\/math\s*>/gi,
+  iframe: /<\/iframe\s*>/gi,
+};
 
 /** Drop elements whose content is not text. One pass: a tag name without a closer is looked up once. */
 function dropHiddenElements(text: string): string {
@@ -34,7 +43,7 @@ function dropHiddenElements(text: string): string {
     if (unclosed.has(name)) continue;
     const openEnd = text.indexOf(">", HIDDEN_OPEN.lastIndex);
     if (openEnd < 0) break;
-    const closer = new RegExp(`</${name}\\s*>`, "gi");
+    const closer = HIDDEN_CLOSE[name];
     closer.lastIndex = openEnd + 1;
     if (!closer.test(text)) {
       unclosed.add(name);
@@ -62,7 +71,8 @@ export function htmlToPlainText(html: string): string {
   text = text.replace(/<(br|hr)\b[^<>]*>/gi, "\n");
   text = text.replace(new RegExp(`<\\/?(?:${BLOCK_TAGS})\\b[^>]*>`, "gi"), "\n");
   text = text.replace(/<\/?(td|th)\b[^>]*>/gi, " ");
-  text = text.replace(/<[^<>]+>/g, "") + tail;
+  text = text.replace(/<[^<>]+>/g, "");
+  text += tail;
   text = text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z][a-z0-9]+));/gi, (entity, decimal, hex, named) =>
     decodeEntity(entity, decimal, hex, named),
   );
