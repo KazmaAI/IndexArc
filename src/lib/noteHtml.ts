@@ -137,6 +137,13 @@ export function htmlToPlainText(html: string): string {
   return result;
 }
 
+const NOTE_MARKUP = /<\/(?:p|div|h[1-6]|ul|ol|li|blockquote|pre|table|strong|em|mark|u|s|del|span|a|code)>|<br\s*\/?>/i;
+
+/** Plain text of a note body as the note editor holds it: stored HTML, or text that may contain "<". */
+export function noteBodyToText(body: string): string {
+  return NOTE_MARKUP.test(body) ? htmlToPlainText(body).trim() : body;
+}
+
 /**
  * Drop the empty paragraph rich-text apps insert between every real paragraph.
  * A mixed document (some lines already touching) keeps its blank lines.

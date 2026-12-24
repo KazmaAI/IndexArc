@@ -13,14 +13,15 @@ export function smartFormatParagraphs(content: string): string {
     .replace(/<\/(p|div|h[1-6]|li|tr|blockquote|article|section)>/gi, "\n\n")
     .replace(/<[^<>]+>/g, ""); // Strip remaining HTML tags
 
-  // 2. Decode HTML entities
+  // 2. Decode HTML entities. &amp; goes last: a note that shows the text
+  // "&lt;" is stored as "&amp;lt;" and must not become "<".
   text = text
     .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
 
   // 3. Normalize line breaks and spaces
   text = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");

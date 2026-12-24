@@ -31,6 +31,18 @@ function escapeInline(text: string): string {
   return text.replace(/[\\*`_[\]]/g, (ch) => `\\${ch}`);
 }
 
+/** A fence longer than any backtick run in the code; Markdown has no escape inside code. */
+function codeFence(code: string, min: number): string {
+  const longest = (code.match(/`+/g) || []).reduce((max, run) => Math.max(max, run.length), 0);
+  return "`".repeat(Math.max(min, longest + 1));
+}
+
+function renderCode(code: string): string {
+  const fence = codeFence(code, 1);
+  const pad = code.startsWith("`") || code.endsWith("`") ? " " : "";
+  return `${fence}${pad}${code}${pad}${fence}`;
+}
+
 function isEmptyBlock(el: Element): boolean {
   const text = (el.textContent || "").replace(/\u00a0/g, " ").trim();
   if (text) return false;
@@ -48,7 +60,7 @@ function renderInline(node: Node, loss: FormatLoss): string {
   if (tag === "em" || tag === "i") return `*${inner()}*`;
   if (tag === "s" || tag === "del" || tag === "strike") return `~~${inner()}~~`;
   if (tag === "mark") return `==${inner()}==`;
-  if (tag === "code") return `\`${(el.textContent || "").replace(/`/g, "\\`")}\``;
+  if (tag === "code") return renderCode(el.textContent || "");
   if (tag === "u") {
     loss.underline += 1;
     return inner();
@@ -127,7 +139,8 @@ function renderPre(el: Element): string {
   const code = el.querySelector("code") || el;
   const lang = ((code.getAttribute("class") || "").match(/language-([\w#+-]+)/) || [])[1] || "";
   const text = (code.textContent || "").replace(/\n$/, "");
-  return `\`\`\`${lang}\n${text}\n\`\`\``;
+  const fence = codeFence(text, 3);
+  return `${fence}${lang}\n${text}\n${fence}`;
 }
 
 function renderBlocks(nodes: Node[], loss: FormatLoss): string {
