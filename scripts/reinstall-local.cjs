@@ -47,9 +47,10 @@ const userFiles = (root) => {
   for (const top of ["data", "config", "logs", "backups", "emergency"]) {
     const base = path.join(root, top);
     if (!fs.existsSync(base)) continue;
-    for (const rel of fs.readdirSync(base, { recursive: true }).map(String)) {
-      const f = path.join(base, rel);
-      if (fs.statSync(f).isFile()) out.set(path.join(top, rel), require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex"));
+    for (const entry of fs.readdirSync(base, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const f = path.join(entry.parentPath, entry.name);
+      out.set(path.relative(root, f), require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex"));
     }
   }
   return out;
