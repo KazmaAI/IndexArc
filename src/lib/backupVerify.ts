@@ -33,13 +33,17 @@ export function verifySnapshotFile(filePath: string): SnapshotVerifyResult {
   const raw = fs.readFileSync(filePath);
   const result = verifySnapshotBuffer(raw);
   if (!result.ok) return result;
-  const tmp = path.join(os.tmpdir(), `indexarc-verify-${process.pid}-${Date.now()}.iabak`);
-  fs.writeFileSync(tmp, Buffer.from(raw));
+  // A snapshot of an unencrypted vault is readable. The copy goes into a new
+  // folder with a random name that only this user can open, so nobody on a
+  // shared computer can read it or plant a file or link at a guessed path.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-verify-"));
   try {
+    const tmp = path.join(dir, "snapshot.iabak");
+    fs.writeFileSync(tmp, raw, { mode: 0o600, flag: "wx" });
     const again = fs.readFileSync(tmp);
     if (!again.equals(raw)) return { ok: false, reason: "unreadable", bytes: raw.length };
     return result;
   } finally {
-    fs.rmSync(tmp, { force: true });
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 }

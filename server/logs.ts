@@ -18,7 +18,9 @@ export function addLog(type: string, message: string) {
     message: safeMessage,
   });
   if (systemLogs.length > MAX) systemLogs.shift();
-  console.log(`[${type}] ${safeMessage}`);
+  // One event, one console line: a line break in a message (a file name, a
+  // provider's reply) must not be able to look like a separate log entry.
+  console.log(`[${type}] ${safeMessage}`.replace(/[\r\n\u2028\u2029]+/g, " "));
 }
 
 export function getLogs(): SystemLog[] {

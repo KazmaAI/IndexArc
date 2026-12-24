@@ -1944,7 +1944,7 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     hyg_none_tracked: "Set an expiry date or rotation period on a secret to track it here.",
     port_title: "Import and export",
     port_import_title: "Import",
-    port_import_desc: "From a .env file, Bitwarden JSON, 1Password or generic CSV, KeePass XML, or an KazVault encrypted export. You review everything before it is saved.",
+    port_import_desc: "From a .env file, Bitwarden JSON, 1Password or generic CSV, KeePass XML, or a KazVault encrypted export. You review everything before it is saved.",
     port_choose_file: "Choose file…",
     port_passphrase: "Export passphrase",
     port_open: "Open",

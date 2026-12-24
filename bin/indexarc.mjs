@@ -331,7 +331,7 @@ async function main(argv) {
     case "login": {
       if (args._[0]) console.error("Note: a token given as an argument stays in your shell history. Prefer `kazvault login` and paste it when asked.");
       const t = args._[0] || (await readStdinLine());
-      if (!/^iax_[A-Za-z0-9_-]{43}$/.test(t)) throw new CliError("That does not look like an KazVault CLI token (iax_…).", EXIT.usage);
+      if (!/^iax_[A-Za-z0-9_-]{43}$/.test(t)) throw new CliError("That does not look like a KazVault CLI token (iax_…).", EXIT.usage);
       fs.mkdirSync(path.dirname(tokenFile), { recursive: true, mode: 0o700 });
       fs.writeFileSync(tokenFile, t + "\n", { mode: 0o600 });
       // `mode` only applies when the file is created: tighten an existing one too.

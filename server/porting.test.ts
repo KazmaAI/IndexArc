@@ -109,6 +109,39 @@ describe("password-manager formats", () => {
     ]);
   });
 
+  it("KeePass XML: an empty field does not swallow the password after it", async () => {
+    const xml = `<?xml version="1.0"?><KeePassFile><Root><Group><Entry>
+      <String><Key>Notes</Key><Value /></String>
+      <String><Key>Password</Key><Value ProtectInMemory="True">s3cret</Value></String>
+      <String><Key>Title</Key><Value>GitHub</Value></String>
+      <String><Key>URL</Key><Value/></String>
+      <String><Key>UserName</Key><Value>me</Value></String>
+    </Entry></Group></Root></KeePassFile>`;
+    const r = await parseImport(xml);
+    expect(r.candidates).toHaveLength(1);
+    expect(r.candidates[0]).toMatchObject({ name: "GitHub", value: "s3cret", type: "password", family: "secret", notes: "username: me" });
+  });
+
+  it("KeePass XML: CDATA is literal and any custom field name is kept", async () => {
+    const xml = `<KeePassFile><Root><Group><Entry>
+      <String><Key>Title</Key><Value>x</Value></String>
+      <String><Key>Password</Key><Value><![CDATA[a&amp;b<c]]></Value></String>
+      <String><Key>__proto__</Key><Value>kept</Value></String>
+    </Entry></Group></Root></KeePassFile>`;
+    const r = await parseImport(xml);
+    expect(r.candidates.map((c) => [c.name, c.value])).toEqual([["x", "a&amp;b<c"], ["x __proto__", "kept"]]);
+  });
+
+  it.each(["<History>", "<Entry>", "<Entry><String><Key>", "<Entry><String><Key>k</Key><Value><![CDATA["])(
+    "KeePass XML: 2 MB of unclosed %s is read in linear time",
+    async (marker) => {
+      const started = performance.now();
+      const r = await parseImport("<KeePassFile>" + marker.repeat(Math.floor(2_000_000 / marker.length)));
+      expect(r.candidates).toEqual([]);
+      expect(performance.now() - started).toBeLessThan(2_000);
+    },
+  );
+
   it("KeePass XML: out-of-range character references fail with a clear 400-grade error (audit 8.8)", async () => {
     const xml = `<KeePassFile><Root><Group><Entry>
       <String><Key>Title</Key><Value>x</Value></String>

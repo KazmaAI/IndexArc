@@ -21,6 +21,13 @@ describe("centralized log redaction", () => {
     }
   });
 
+  it("prints one console line per event, so a message cannot forge another entry", () => {
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    addLog("TEST", "file a\r\n[SECURITY] Vault unlocked");
+    expect(spy.mock.calls).toEqual([["[TEST] file a [SECURITY] Vault unlocked"]]);
+    expect(getLogs().at(-1)).toMatchObject({ type: "TEST", message: "file a\r\n[SECURITY] Vault unlocked" });
+  });
+
   it("scrubs provider error bodies before truncation", async () => {
     const spy = vi.spyOn(console, "log").mockImplementation(() => {});
     const realFetch = globalThis.fetch;
