@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { copyTextToClipboard } from "../lib/clipboard";
+import { healthLabel } from "../lib/healthLabels";
 import { CheckCircle2, XCircle, AlertTriangle, Copy, RefreshCw, X, HardDrive, Database, Download } from "lucide-react";
 import { HealthReport, Settings } from "../types";
 import { getTranslation } from "../utils/i18n";
@@ -201,7 +202,7 @@ export const HealthModal: React.FC<HealthModalProps> = ({
                 <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" style={{ color: "var(--amber)" }} />
               )}
               <div className="min-w-0">
-                <div className="text-xs font-semibold" style={{ color: "var(--text)" }}>{c.label}</div>
+                <div className="text-xs font-semibold" style={{ color: "var(--text)" }}>{healthLabel(c, t)}</div>
                 <div className="text-[11px] break-words" style={{ color: "var(--text-muted)" }}>{c.detail}</div>
               </div>
             </div>

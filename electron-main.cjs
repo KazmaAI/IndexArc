@@ -322,12 +322,27 @@ function isWritableDir(dir) {
 function fatalStartup(message, error) {
   logCrash("startup", error);
   try {
-    dialog.showErrorBox(
+    showFatalError(
       "KazVault — could not start",
       `${message}\n\nYour data on disk is untouched. Details: ${path.join(os.tmpdir(), "indexarc-crash.log")}`
     );
   } catch {}
   app.exit(1);
+}
+
+/**
+ * The app is about to exit because it cannot run. Automated tests read the
+ * reason from stderr instead of putting a box on the screen; the app exits
+ * either way.
+ * @param {string} title
+ * @param {string} message
+ */
+function showFatalError(title, message) {
+  if (process.env.INDEXARC_ERRORS_TO_STDERR === "1") {
+    fs.writeSync(2, `[fatal] ${title}: ${message}\n`);
+    return;
+  }
+  dialog.showErrorBox(title, message);
 }
 
 /** @type {string | null} */
@@ -937,27 +952,16 @@ function initSettingsSecretsKey(root) {
     if (!app.isPackaged) return; // dev sandbox: exercise the fallback path
     const { safeStorage } = require("electron");
     if (!safeStorage || !safeStorage.isEncryptionAvailable()) return;
-    const keyFile = path.join(root, "config", "settings.key.enc");
-    let key = null;
-    if (fs.existsSync(keyFile)) {
-      try {
-        const candidate = safeStorage.decryptString(fs.readFileSync(keyFile));
-        if (candidate && Buffer.from(candidate, "base64").length === 32) key = candidate;
-      } catch {}
-      if (!key) {
-        // The key file exists but this OS user/machine can't open it (portable
-        // copy moved to another PC, profile reset). NEVER overwrite it: that
-        // would orphan every wrapped API key in settings.json for good. Run
-        // without a wrap key instead — the store keeps the unreadable blobs
-        // untouched, and they work again on the original machine.
-        logCrash("settings-key", new Error("settings.key.enc is not decryptable on this machine — API keys unavailable here; file left intact"));
-        return;
-      }
-    }
-    if (!key) {
-      key = crypto.randomBytes(32).toString("base64");
-      fs.mkdirSync(path.join(root, "config"), { recursive: true });
-      fs.writeFileSync(keyFile, safeStorage.encryptString(key));
+    const { loadSettingsKey } = require("./shared/settings-key.cjs");
+    const { key, status } = loadSettingsKey({
+      configDir: path.join(root, "config"),
+      encrypt: (text) => safeStorage.encryptString(text),
+      decrypt: (blob) => safeStorage.decryptString(blob),
+    });
+    if (status === "unreadable") {
+      logCrash("settings-key", new Error("settings.key.enc is not decryptable on this machine — API keys unavailable here; file left intact"));
+    } else if (status === "replaced") {
+      console.log("[settings-key] the old key no longer opens and nothing depended on it: created a new one");
     }
     settingsKey = key;
   } catch (e) {
@@ -989,7 +993,7 @@ function startBackendServer() {
       "\n\nThe application cannot start. The package was built incompletely — rebuild with: npm run desktop:win";
     console.error("[embedded-server] " + msg);
     try {
-      dialog.showErrorBox("KazVault — build incomplete", msg);
+      showFatalError("KazVault — build incomplete", msg);
     } catch {}
     app.exit(1);
     return;
@@ -1010,7 +1014,7 @@ function startBackendServer() {
         "\n\nThe installation is incomplete or has been modified. Reinstall KazVault from a trusted download.";
       console.error("[embedded-server] " + msg);
       try {
-        dialog.showErrorBox("KazVault — build incomplete", msg);
+        showFatalError("KazVault — build incomplete", msg);
       } catch {}
       app.exit(1);
       return;

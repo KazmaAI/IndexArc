@@ -136,6 +136,7 @@ Environment variables (all optional):
 | `INDEXARC_SPELLCHECK_DEADLINE_MS` | Overall deadline for one spellcheck batch (default 10000). |
 | `INDEXARC_SEARCH_ROOTS` | Extra folders searched for an existing vault. |
 | `INDEXARC_RUNTIME_FILE` / `INDEXARC_TOKEN_FILE` / `INDEXARC_CLI_BIN` | CLI: where the runtime file, the stored token and the CLI binary live. |
+| `INDEXARC_ERRORS_TO_STDERR=1` | Desktop: a fatal startup error is written to stderr instead of shown in a box. For automated tests; the app exits either way. |
 | `INDEXARC_URL` / `INDEXARC_TOKEN` | CLI: server origin and token, instead of the runtime file and `kazvault login`. |
 | `INDEXARC_ALLOW_HTTP` | CLI: `1` allows plain http to a host other than this machine. |
 | `INDEXARC_PAIRING_TOKEN` | CLI: the server's pairing token, needed by `kazvault capture` (CLI tokens are read-only). |

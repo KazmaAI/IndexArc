@@ -698,6 +698,17 @@ export interface TranslationDict {
   health_no_results: string;
   health_alternates_title: string;
   health_encrypted_vault: string;
+  health_item_server: string;
+  health_item_data_writable: string;
+  health_item_vault_unlocked: string;
+  health_item_vault_entries: string;
+  health_item_wrong_folder: string;
+  health_item_scratchpad: string;
+  health_item_archive_integrity: string;
+  health_item_integrity: string;
+  health_item_quarantined: string;
+  health_item_backups: string;
+  health_item_ollama: string;
   health_notes_unit: string;
   health_alternates_hint: string;
   copied_bang: string;
@@ -1673,6 +1684,17 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     health_no_results: "No check results.",
     health_alternates_title: "Other data folders on this machine",
     health_encrypted_vault: "encrypted vault",
+    health_item_server: "Vault server responding",
+    health_item_data_writable: "Data folder writable",
+    health_item_vault_unlocked: "Vault unlocked",
+    health_item_vault_entries: "Vault entries present",
+    health_item_wrong_folder: "Correct data folder",
+    health_item_scratchpad: "Notes (scratchpad) readable",
+    health_item_archive_integrity: "Archived notes integrity",
+    health_item_integrity: "Data integrity",
+    health_item_quarantined: "Quarantined (unreadable) files",
+    health_item_backups: "Backups & snapshots",
+    health_item_ollama: "Local AI (Ollama)",
     health_notes_unit: "notes",
     health_alternates_hint: "If this folder looks empty, your data is probably in one of these. Relaunch that build/folder — or restore a snapshot below.",
     copied_bang: "Copied!",
@@ -2646,6 +2668,17 @@ export const translations: Record<UiLanguage, TranslationDict> = {
     health_no_results: "لا توجد نتائج فحص.",
     health_alternates_title: "مجلدات بيانات أخرى على هذا الجهاز",
     health_encrypted_vault: "خزنة مشفّرة",
+    health_item_server: "خادم الخزنة يستجيب",
+    health_item_data_writable: "مجلد البيانات قابل للكتابة",
+    health_item_vault_unlocked: "الخزنة مفتوحة",
+    health_item_vault_entries: "توجد عناصر في الخزنة",
+    health_item_wrong_folder: "مجلد البيانات صحيح",
+    health_item_scratchpad: "الملاحظات (المسودة) قابلة للقراءة",
+    health_item_archive_integrity: "سلامة الملاحظات المؤرشفة",
+    health_item_integrity: "سلامة البيانات",
+    health_item_quarantined: "الملفات المعزولة (غير المقروءة)",
+    health_item_backups: "النسخ الاحتياطية واللقطات",
+    health_item_ollama: "الذكاء الاصطناعي المحلي (Ollama)",
     health_notes_unit: "ملاحظة",
     health_alternates_hint: "إذا بدا هذا المجلد فارغاً، فبياناتك على الأرجح في أحد هذه المجلدات. أعد تشغيل تلك النسخة أو ذلك المجلد — أو استعد لقطة من الأسفل.",
     copied_bang: "تم النسخ!",

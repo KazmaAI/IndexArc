@@ -160,8 +160,9 @@ async function main() {
 }
 
 // Second proof: the integrity gate actually refuses. One byte is appended to
-// the unpacked server bundle; the app must NOT load its window (it shows an
-// error box instead). The file is restored afterwards.
+// the unpacked server bundle; the app must say why and exit with an
+// error, without loading its window. The reason is read from stderr, so no
+// error box appears on the screen. The file is restored afterwards.
 async function tamperCheck() {
   const exe = path.join(process.cwd(), "dist-desktop", "win-unpacked", "KazVault.exe");
   const target = path.join(process.cwd(), "dist-desktop", "win-unpacked", "resources", "app.asar.unpacked", "dist", "server.cjs");
@@ -175,18 +176,20 @@ async function tamperCheck() {
   const port = await freePort();
   fs.writeFileSync(target, Buffer.concat([original, Buffer.from("\n// tampered\n")]));
   const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${path.join(root, "profile")}`], {
-    env: isolatedEnv(root),
-    stdio: "ignore",
+    env: { ...isolatedEnv(root), INDEXARC_ERRORS_TO_STDERR: "1" },
+    stdio: ["ignore", "ignore", "pipe"],
     windowsHide: false,
   });
+  let stderr = "";
+  child.stderr.on("data", (d) => { stderr += d; });
+  const exited = new Promise((resolve) => child.once("close", (code) => resolve({ code })));
   try {
-    let loaded = null;
-    try {
-      loaded = await waitForPage(port, 25_000);
-    } catch {
-      loaded = null; // expected: no app page ever appears
-    }
-    if (loaded) throw new Error(`a modified server bundle was loaded anyway (${loaded.url})`);
+    const page = waitForPage(port, 25_000).then((p) => ({ page: p }), () => ({ timedOut: true }));
+    const result = await Promise.race([exited, page]);
+    if (result.page) throw new Error(`a modified server bundle was loaded anyway (${result.page.url})`);
+    if (result.timedOut) throw new Error("a modified server bundle was not loaded, but the app did not exit either");
+    if (result.code !== 1) throw new Error(`expected exit code 1 for a modified bundle, got ${result.code}`);
+    if (!/server\.cjs: hash mismatch/.test(stderr)) throw new Error(`the refusal did not name the modified file: ${stderr.slice(-400)}`);
     console.log("[packaged-smoke] tamper check OK: a modified dist file is refused");
   } finally {
     try {

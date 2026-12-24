@@ -3,6 +3,7 @@ import { Check, Copy, AlertTriangle, XCircle, Cpu, FolderSearch, ChevronRight } 
 import type { VaultEntry, SystemStatus, HealthReport, Settings, FolderScanSession, LibraryFilter } from "../../types";
 import type { TranslationDict } from "../../utils/i18n";
 import { copyTextToClipboard } from "../../lib/clipboard";
+import { healthLabel } from "../../lib/healthLabels";
 import { addedWithin, cumulative, dailyCounts, healthScore, orderChecks, previewOf, relativeTime, sparkPoints } from "./homeStats";
 
 type T = (key: keyof TranslationDict) => string;
@@ -167,7 +168,7 @@ export function HealthCard({ health, t, onOpenDetails }: { health: HealthReport 
               ) : (
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" style={{ color: "var(--amber)" }} aria-hidden="true" />
               )}
-              <span className="flex-1 truncate" style={{ color: "var(--text)" }}>{c.label}</span>
+              <span className="flex-1 truncate" style={{ color: "var(--text)" }}>{healthLabel(c, t)}</span>
             </li>
           ))}
         </ul>
