@@ -93,8 +93,8 @@ Download the latest release from GitHub or use the pre-built executables:
 
 #### Step 1: Clone Repository
 ```bash
-git clone https://github.com/KazmaAI/IndexArc.git
-cd IndexArc
+git clone https://github.com/KazmaAI/KazVault.git
+cd KazVault
 ```
 
 #### Step 2: Install Dependencies

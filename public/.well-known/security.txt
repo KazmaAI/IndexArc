@@ -1,4 +1,4 @@
-Contact: https://github.com/KazmaAI/IndexArc/security/advisories/new
+Contact: https://github.com/KazmaAI/KazVault/security/advisories/new
 Expires: 2027-11-04T00:00:00.000Z
 Preferred-Languages: en, ar
-Policy: https://github.com/KazmaAI/IndexArc/blob/main/SECURITY.md
+Policy: https://github.com/KazmaAI/KazVault/blob/main/SECURITY.md

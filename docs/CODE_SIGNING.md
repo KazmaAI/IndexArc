@@ -122,7 +122,7 @@ Electron's DLLs.
      (unsigned) GitHub Release before applying;
    - multi-factor authentication on GitHub and SignPath.
 2. **Apply** on signpath.org for a free open-source subscription, and link
-   `github.com/KazmaAI/IndexArc`. Their review usually takes a few weeks.
+   `github.com/KazmaAI/KazVault`. Their review usually takes a few weeks.
 3. **In SignPath**, once approved:
    - create (or confirm) the project and note its **slug**;
    - add two artifact configurations, with slugs `app` and `installers`, from

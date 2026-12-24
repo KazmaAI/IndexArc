@@ -45,7 +45,7 @@ Standards mapping with evidence links: [ASVS-L2.md](ASVS-L2.md).
 | Master password / vault key | Password never stored; Argon2id-derived key lives only in the server process while unlocked |
 | Pairing token | Shell memory, server-process env, renderer module memory; new per launch |
 | Recovery code / sealed key | `data/recovery.json` (current vault key sealed to an X25519 public key); the code (the private key) is shown once and never stored |
-| Update channel | GitHub Releases (`KazmaAI/IndexArc`): installers + `latest*.yml` |
+| Update channel | GitHub Releases (`KazmaAI/KazVault`): installers + `latest*.yml` |
 
 ## 2. Adversaries
 

@@ -16,7 +16,7 @@ Related documents: [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) (threat model) a
 
 Report privately through GitHub private vulnerability reporting (Security Advisories) for this repository:
 
-**<https://github.com/KazmaAI/IndexArc/security/advisories/new>**
+**<https://github.com/KazmaAI/KazVault/security/advisories/new>**
 
 This is the preferred channel. If you cannot use GitHub, email <b.alfaris@gmail.com> instead. The advisory form keeps the report private between you and the maintainers, lets us collaborate on a fix in a private fork, and is how CVEs are requested. A machine-readable pointer is published at [`public/.well-known/security.txt`](public/.well-known/security.txt) (RFC 9116).
 

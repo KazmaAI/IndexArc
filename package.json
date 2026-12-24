@@ -127,7 +127,7 @@
       {
         "provider": "github",
         "owner": "KazmaAI",
-        "repo": "IndexArc",
+        "repo": "KazVault",
         "releaseType": "release"
       }
     ],
