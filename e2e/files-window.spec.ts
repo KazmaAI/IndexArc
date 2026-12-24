@@ -5,6 +5,7 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { scratchEnv } from "./env";
 import ExcelJS from "exceljs";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-files-e2e-"));
@@ -37,7 +38,7 @@ async function diskIs(expected: string) {
 test("Files window edits, saves, keeps history and restores", async () => {
   const app = await electron.launch({
     args: [path.resolve("electron-main.cjs"), FILE],
-    env: { ...process.env, INDEXARC_ROOT: ROOT, ELECTRON_ENABLE_LOGGING: "0" },
+    env: scratchEnv(ROOT),
     timeout: 60_000,
   });
   try {
@@ -109,7 +110,7 @@ async function quitApp(app: ElectronApplication) {
 async function openFileApp(file: string): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await electron.launch({
     args: [path.resolve("electron-main.cjs"), file],
-    env: { ...process.env, INDEXARC_ROOT: ROOT, ELECTRON_ENABLE_LOGGING: "0" },
+    env: scratchEnv(ROOT),
     timeout: 60_000,
   });
   const page = await docsWindow(app);

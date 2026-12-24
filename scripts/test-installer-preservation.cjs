@@ -97,6 +97,10 @@ function main() {
   const marker = "preservation-marker-" + Date.now();
   fs.writeFileSync(path.join(dataDir, "vault.json"), JSON.stringify({ version: 1, entries: [{ marker }] }));
   fs.writeFileSync(path.join(configDir, "settings.json"), JSON.stringify({ marker }));
+  // The app's home-folder copy of its snapshots sits in the default install folder.
+  const snapshot = path.join(os.homedir(), ".IndexArc", "emergency", "indexarc-emergency-proof.iabak");
+  fs.mkdirSync(path.dirname(snapshot), { recursive: true });
+  fs.writeFileSync(snapshot, marker);
   ok(`wrote marker data (${marker})`);
 
   // 3) Reinstall OVER the data — the old uninstaller used to wipe this.
@@ -109,7 +113,8 @@ function main() {
   if (!fs.existsSync(settings)) fail("config/settings.json was DELETED by the reinstall — preservation broken");
   const v = JSON.parse(fs.readFileSync(vault, "utf8"));
   if (v.entries?.[0]?.marker !== marker) fail("vault.json survived but its content changed");
-  ok("vault + settings survived the reinstall intact");
+  if (!fs.existsSync(snapshot) || fs.readFileSync(snapshot, "utf8") !== marker) fail("emergency/ was DELETED by the reinstall — preservation broken");
+  ok("vault + settings + emergency snapshots survived the reinstall intact");
 
   // 4b) The `indexarc` command: standalone binary, on the user's PATH once
   // (the reinstall removed and re-added it), other PATH entries untouched.
@@ -139,6 +144,8 @@ function main() {
   if (after.some((s) => sameDir(s, cliDir))) fail("uninstall left the CLI folder on the user PATH");
   if (after.join(";") !== pathBefore.filter((s) => !sameDir(s, cliDir)).join(";")) fail("uninstall changed other user PATH entries");
   ok("uninstall removed the CLI folder from the user PATH and nothing else");
+  if (!fs.existsSync(snapshot) || !fs.existsSync(vault)) fail("the uninstall deleted user data");
+  ok("vault and emergency snapshots survived the uninstall");
   console.log("[installer-preservation] PASS ✅");
 }
 

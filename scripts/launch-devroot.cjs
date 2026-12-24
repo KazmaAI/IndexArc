@@ -2,8 +2,10 @@
 const { spawn } = require("child_process");
 const path = require("path");
 const exe = path.join(process.env.USERPROFILE, ".IndexArc", "KazVault.exe");
+const root = path.join(__dirname, "..", "tmp", "render-test");
 const child = spawn(exe, [], {
-  env: { ...process.env, INDEXARC_ROOT: path.join(__dirname, "..", "tmp", "render-test") },
+  // Snapshots and the runtime file too, or they land next to the real ones.
+  env: { ...process.env, INDEXARC_ROOT: root, INDEXARC_EMERGENCY_DIR: path.join(root, "emergency"), INDEXARC_RUNTIME_FILE: path.join(root, "runtime.json") },
   detached: true,
   stdio: "ignore",
 });

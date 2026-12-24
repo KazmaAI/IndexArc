@@ -2,7 +2,9 @@
 ;
 ; DATA-SAFETY GUARANTEE:
 ;   User vault data lives in <installDir>\data, <installDir>\config,
-;   <installDir>\logs and <installDir>\backups. electron-builder's stock
+;   <installDir>\logs, <installDir>\backups and <installDir>\emergency (the
+;   app's home-folder copy of its emergency snapshots, which is inside the
+;   default install folder). electron-builder's stock
 ;   uninstaller ends with `RMDir /r $INSTDIR` — it deletes the ENTIRE install
 ;   folder, user data included. Worse: the new Setup runs that uninstaller
 ;   silently (with --updated) before every reinstall/update, which is exactly
@@ -133,7 +135,67 @@
   WriteRegExpandStr HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation "$R0"
 !macroend
 
+; ── Emergency snapshots during an update ─────────────────────────────────
+; Before it installs, Setup runs the uninstaller of the version that is
+; already there, and the ones up to 2.1.0 delete <installDir>\emergency. So
+; Setup moves that folder aside first and puts it back afterwards. A copy
+; left behind by an interrupted update is merged back by the next one.
+!define IA_EMERGENCY "$PROFILE\.IndexArc\emergency"
+!define IA_EMERGENCY_HOLD "$PROFILE\.IndexArc-emergency-during-update"
+
+!macro IndexArcMergeHeldEmergency
+  ClearErrors
+  CopyFiles /SILENT "${IA_EMERGENCY_HOLD}\*.*" "${IA_EMERGENCY}"
+  ${IfNot} ${Errors}
+    RMDir /r "${IA_EMERGENCY_HOLD}"
+  ${EndIf}
+  ClearErrors
+!macroend
+
+!macro IndexArcHoldEmergency
+  ${If} ${FileExists} "${IA_EMERGENCY}\*.*"
+    ${If} ${FileExists} "${IA_EMERGENCY_HOLD}\*.*"
+      !insertmacro IndexArcMergeHeldEmergency
+    ${EndIf}
+    ClearErrors
+    Rename "${IA_EMERGENCY}" "${IA_EMERGENCY_HOLD}"
+    ${If} ${Errors}
+      ; A file in it is open: copy instead.
+      CreateDirectory "${IA_EMERGENCY_HOLD}"
+      CopyFiles /SILENT "${IA_EMERGENCY}\*.*" "${IA_EMERGENCY_HOLD}"
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
+!macroend
+
+!macro IndexArcRestoreEmergency
+  ${If} ${FileExists} "${IA_EMERGENCY_HOLD}\*.*"
+    CreateDirectory "$PROFILE\.IndexArc"
+    ${If} ${FileExists} "${IA_EMERGENCY}\*.*"
+      !insertmacro IndexArcMergeHeldEmergency
+    ${Else}
+      ClearErrors
+      Rename "${IA_EMERGENCY_HOLD}" "${IA_EMERGENCY}"
+      ClearErrors
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; electron-builder's own check, then the move. This is the last hook before
+; the old uninstaller runs, and it is reached only after the user confirmed.
+; Defining it skips two lines of the stock include, repeated here.
+!include "getProcessInfo.nsh"
+Var pid
+!macro customCheckAppRunning
+  !insertmacro IS_POWERSHELL_AVAILABLE
+  !insertmacro _CHECK_APP_RUNNING
+  !ifndef BUILD_UNINSTALLER
+    !insertmacro IndexArcHoldEmergency
+  !endif
+!macroend
+
 !macro customInstall
+  !insertmacro IndexArcRestoreEmergency
   ; Persist the chosen install dir so a later update/reinstall lands in the
   ; SAME folder (and thus finds the existing data/ folder).
   WriteRegStr HKCU "Software\IndexArc" "InstallLocation" "$INSTDIR"
@@ -175,6 +237,7 @@
     StrCmp $R2 "config" ia_keep_files_next
     StrCmp $R2 "logs" ia_keep_files_next
     StrCmp $R2 "backups" ia_keep_files_next
+    StrCmp $R2 "emergency" ia_keep_files_next
     StrCmp $R2 "tmp" ia_keep_files_next
     IfFileExists "$INSTDIR\$R2\*.*" ia_keep_files_isdir ia_keep_files_isfile
     ia_keep_files_isdir:
