@@ -100,7 +100,7 @@
     "fast-check": "^4.11.0",
     "hash-wasm": "^4.13.0",
     "jsdom": "^31.3.0",
-    "lucide-react": "^0.546.0",
+    "lucide-react": "^0.577.0",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "^6.5.438",
     "postject": "1.0.0-alpha.6",
