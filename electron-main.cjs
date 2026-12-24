@@ -1998,7 +1998,9 @@ function regQueryDefault(key) {
     const child = spawn(REG_EXE, ["query", key, "/ve"], { windowsHide: true });
     let out = "";
     child.stdout?.on("data", (/** @type {Buffer | string} */ c) => { out += c; });
-    child.on("exit", () => {
+    // "close", not "exit": the output can still be on its way when the process
+    // ends. On a busy start that read as "no value".
+    child.on("close", () => {
       const line = out.split(/\r?\n/).find((l) => l.includes("REG_"));
       resolve(line ? (line.split("REG_SZ").pop() || "").trim() : "");
     });
