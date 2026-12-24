@@ -40,6 +40,21 @@ const dbHash = (dir) => {
   return fs.existsSync(f) ? require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex") : null;
 };
 const dbBefore = dbHash(before);
+// Every file in the user's folders, not only the vault: an update once deleted
+// emergency/ while the vault check passed.
+const userFiles = (root) => {
+  const out = new Map();
+  for (const top of ["data", "config", "logs", "backups", "emergency"]) {
+    const base = path.join(root, top);
+    if (!fs.existsSync(base)) continue;
+    for (const rel of fs.readdirSync(base, { recursive: true }).map(String)) {
+      const f = path.join(base, rel);
+      if (fs.statSync(f).isFile()) out.set(path.join(top, rel), require("crypto").createHash("sha256").update(fs.readFileSync(f)).digest("hex"));
+    }
+  }
+  return out;
+};
+const filesBefore = userFiles(before);
 console.log("before:", JSON.stringify(vaultBefore), "| vault.db =", dbBefore ? dbBefore.slice(0, 12) : "none", "| dir =", before);
 
 console.log("silent install:", setupPath);
@@ -59,4 +74,8 @@ console.log("after:", JSON.stringify(vaultAfter), "| exe mtime =", fs.statSync(p
 if (vaultAfter.encrypted !== vaultBefore.encrypted) throw new Error("encryption state changed by reinstall!");
 if (vaultBefore.entries !== null && vaultAfter.entries !== vaultBefore.entries) throw new Error("entry count changed!");
 if (dbBefore && dbHash(after) !== dbBefore) throw new Error("DATA CHANGED — data/vault.db differs after reinstall");
+const filesAfter = userFiles(after);
+const lost = [...filesBefore].filter(([f, hash]) => filesAfter.get(f) !== hash).map(([f]) => f);
+if (lost.length) throw new Error(`DATA CHANGED — ${lost.length} file(s) missing or different: ${lost.join(", ")}`);
+console.log(`${filesBefore.size} user files identical`);
 console.log("PASS ✅ reinstall preserved the vault (encrypted=" + vaultAfter.encrypted + ", kdf=" + vaultAfter.kdf + ", entries=" + vaultAfter.entries + ")");

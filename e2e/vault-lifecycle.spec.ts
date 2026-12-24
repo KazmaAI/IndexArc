@@ -8,6 +8,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import crypto from "crypto";
+import { scratchEnv } from "./env";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-e2e-"));
 // Generated per run; never a real password.
@@ -40,7 +41,7 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page }> {
   log("test", "launch");
   const app = await electron.launch({
     args: [path.resolve("electron-main.cjs")],
-    env: { ...process.env, INDEXARC_ROOT: ROOT, ELECTRON_ENABLE_LOGGING: "0" },
+    env: scratchEnv(ROOT),
     timeout: 60_000,
   });
   running.add(app);

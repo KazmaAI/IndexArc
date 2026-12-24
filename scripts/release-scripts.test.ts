@@ -98,3 +98,20 @@ describe("refresh-update-manifest (after external signing)", () => {
     expect(() => execFileSync(process.execPath, [script("refresh-update-manifest.mjs"), dir], { stdio: "pipe" })).toThrow();
   });
 });
+
+describe("installer.nsh (user folders)", () => {
+  const nsh = fs.readFileSync(path.join(__dirname, "..", "build", "installer.nsh"), "utf8").replace(/\r\n/g, "\n");
+
+  it.each(["data", "config", "logs", "backups", "tmp", "emergency"])("the uninstaller keeps %s", (folder) => {
+    const remove = nsh.slice(nsh.indexOf("!macro customRemoveFiles"));
+    const keep = remove.indexOf(`StrCmp $R2 "${folder}" ia_keep_files_next`);
+    expect(keep).toBeGreaterThan(0);
+    expect(keep).toBeLessThan(remove.indexOf("RMDir /r"));
+  });
+
+  it("moves emergency snapshots aside before an older uninstaller runs, and puts them back", () => {
+    const body = (name: string) => nsh.slice(nsh.indexOf(`!macro ${name}\n`)).split("!macroend")[0];
+    expect(body("customCheckAppRunning")).toContain("!insertmacro IndexArcHoldEmergency");
+    expect(body("customInstall")).toContain("!insertmacro IndexArcRestoreEmergency");
+  });
+});

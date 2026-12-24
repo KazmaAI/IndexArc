@@ -111,6 +111,10 @@ async function main() {
   // A file type the user turned on in Settings.
   const command = "HKCU\\Software\\Classes\\IndexArc.md\\shell\\open\\command";
   execFileSync(REG, ["add", command, "/ve", "/d", `"${path.join(root, "IndexArc.exe")}" "%1"`, "/f"], { stdio: "ignore" });
+  // The old uninstaller, which Setup runs first, deletes this folder.
+  const snapshot = path.join(home, "emergency", "indexarc-emergency-proof.iabak");
+  fs.mkdirSync(path.dirname(snapshot), { recursive: true });
+  fs.writeFileSync(snapshot, "kept");
   await sleep(15_000); // Chromium writes its profile with a delay
 
   // The old app is still open, as it usually is when someone upgrades.
@@ -118,6 +122,8 @@ async function main() {
   check("the old app was closed", await Promise.race([old.exited, sleep(5_000).then(() => false)]));
   check("same install folder", regValue("HKCU\\Software\\IndexArc", "InstallLocation") === root, regValue("HKCU\\Software\\IndexArc", "InstallLocation"));
   check("KazVault.exe is next to data/", fs.existsSync(path.join(root, "KazVault.exe")) && fs.existsSync(path.join(root, "data", "vault.json")), fs.readdirSync(root));
+  check("emergency snapshots are kept", fs.existsSync(snapshot) && fs.readFileSync(snapshot, "utf8") === "kept");
+  check("no copy of them is left behind", !fs.existsSync(path.join(os.homedir(), ".IndexArc-emergency-during-update")));
   check("no IndexArc program files are left", !fs.readdirSync(root).some((f) => /IndexArc.*\.exe$/i.test(f)), fs.readdirSync(root));
   check("no nested KazVault folder", !fs.existsSync(path.join(root, "KazVault")));
   const names = regQuery("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall", "/s", "/v", "DisplayName").match(/(IndexArc|KazVault)[^\r\n]*/g) || [];
