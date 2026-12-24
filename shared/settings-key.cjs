@@ -49,10 +49,18 @@ function hasWrappedValues(settingsFile) {
  */
 function loadSettingsKey({ configDir, encrypt, decrypt, now = Date.now }) {
   const keyFile = path.join(configDir, "settings.key.enc");
-  const exists = fs.existsSync(keyFile);
-  if (exists) {
+  /** @type {Buffer | null} */
+  let stored = null;
+  try {
+    stored = fs.readFileSync(keyFile);
+  } catch (e) {
+    // Only a missing file means "no key yet". A locked or unreachable file may
+    // hold a good key: stop here and leave it alone.
+    if (/** @type {NodeJS.ErrnoException} */ (e).code !== "ENOENT") throw e;
+  }
+  if (stored) {
     try {
-      const candidate = decrypt(fs.readFileSync(keyFile));
+      const candidate = decrypt(stored);
       if (candidate && Buffer.from(candidate, "base64").length === 32) return { key: candidate, status: "opened" };
     } catch {}
     if (hasWrappedValues(path.join(configDir, "settings.json"))) return { key: null, status: "unreadable" };
@@ -61,9 +69,10 @@ function loadSettingsKey({ configDir, encrypt, decrypt, now = Date.now }) {
   const key = crypto.randomBytes(32).toString("base64");
   const blob = encrypt(key);
   fs.mkdirSync(configDir, { recursive: true });
-  if (exists) fs.renameSync(keyFile, path.join(configDir, `settings.key.unreadable-${now()}.enc`));
-  fs.writeFileSync(keyFile, blob);
-  return { key, status: exists ? "replaced" : "created" };
+  if (stored) fs.renameSync(keyFile, path.join(configDir, `settings.key.unreadable-${now()}.enc`));
+  // "wx": never write over a key file that appeared in the meantime.
+  fs.writeFileSync(keyFile, blob, { flag: "wx" });
+  return { key, status: stored ? "replaced" : "created" };
 }
 
 module.exports = { loadSettingsKey };

@@ -56,6 +56,13 @@ describe("loadSettingsKey", () => {
     expect(load("b").status).toBe("unreadable");
   });
 
+  it("does not touch a key file it could not read", () => {
+    fs.mkdirSync(keyFile()); // reading it fails, and not with "missing"
+    expect(() => load("a")).toThrow();
+    expect(fs.statSync(keyFile()).isDirectory()).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual(["settings.key.enc"]);
+  });
+
   it("leaves the old key in place when the OS refuses to wrap a new one", () => {
     load("a");
     const old = fs.readFileSync(keyFile());

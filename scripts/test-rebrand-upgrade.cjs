@@ -6,7 +6,8 @@
 // Unlike the other packaged tests this uses the machine's own install folder,
 // registry and app profile, because those are what the upgrade must keep.
 //
-// Usage: node scripts/test-rebrand-upgrade.cjs <IndexArc-Setup-x.y.z.exe>
+// Needs the old installer (IndexArc-Setup-*.exe) somewhere under ./legacy and
+// the new one in ./dist-desktop.
 //
 // SAFETY: runs ONLY on a throwaway machine (CI). On a real one it would
 // replace the installed app and delete its vault folder.
@@ -65,21 +66,28 @@ async function start(exe) {
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let id = 0;
   const waiting = new Map();
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); waiting.get(m.id)?.(m); waiting.delete(m.id); };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    const resolve = waiting.get(m.id);
+    waiting.delete(m.id);
+    if (typeof resolve === "function") resolve(m);
+  };
   const send = (method, params = {}) => new Promise((r) => { const n = ++id; waiting.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
   const evaluate = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
   for (let i = 0; i < 60 && !(await evaluate("document.querySelectorAll('input').length > 0")); i++) await sleep(500);
   const api = (method, route, body) => evaluate(
     `fetch(${JSON.stringify("/api" + route)}, { method: "${method}", headers: { "Content-Type": "application/json" }${body ? `, body: ${JSON.stringify(JSON.stringify(body))}` : ""} }).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`
   );
-  return { api, evaluate, exited, child, close: () => { send("Browser.close"); } };
+  return { api, evaluate, exited, child, close: () => { void send("Browser.close"); } };
 }
 
 async function main() {
   if (process.platform !== "win32") throw new Error("Windows only");
   if (process.env.CI !== "true") throw new Error("refusing to run outside CI: this replaces the installed app and writes to its real vault folder");
-  const legacy = process.argv[2];
-  if (!legacy || !fs.existsSync(legacy)) throw new Error("pass the path of an IndexArc-Setup-*.exe");
+  const legacyDir = path.join(__dirname, "..", "legacy");
+  const legacyName = fs.readdirSync(legacyDir, { recursive: true }).map(String).find((f) => /(^|[\\/])IndexArc-Setup-[\d.]+\.exe$/.test(f));
+  if (!legacyName) throw new Error("no IndexArc-Setup-*.exe under ./legacy");
+  const legacy = path.join(legacyDir, legacyName);
   const dist = path.join(__dirname, "..", "dist-desktop");
   const setupName = fs.readdirSync(dist).filter((f) => /^KazVault-Setup-.*\.exe$/.test(f)).sort().pop();
   if (!setupName) throw new Error("no KazVault-Setup-*.exe in dist-desktop — build first");

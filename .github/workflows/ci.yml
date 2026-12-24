@@ -173,4 +173,4 @@ jobs:
             fi
             exit 1
           fi
-          node scripts/test-rebrand-upgrade.cjs "$(find legacy -name 'IndexArc-Setup-*.exe' | head -1)"
+          node scripts/test-rebrand-upgrade.cjs
