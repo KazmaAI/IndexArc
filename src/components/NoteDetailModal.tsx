@@ -19,6 +19,7 @@ import { getTranslation } from "../utils/i18n";
 import { useDialogA11y } from "../hooks/useDialogA11y";
 import { isArabicText } from "../utils";
 import { sanitizeNoteHtml } from "../sanitize";
+import { noteBodyToText } from "../lib/noteHtml";
 import { extractCopyBlocks, extractCopyBlocksFromHtml } from "../lib/copyBlocks";
 import { CopyBlocksMenu } from "./CopyBlocksMenu";
 import { BlockCopyButtons } from "./BlockCopyButtons";
@@ -102,10 +103,11 @@ export const NoteDetailModal: React.FC<NoteDetailModalProps> = ({
     setIsSaving(true);
     setSaveError("");
     try {
+      const text = noteBodyToText(editBody);
       const ok = await onSaveEntry(entry.id, {
         name: editTitle,
-        notes: editBody.replace(/<[^<>]*>/g, ""),
-        value: editBody.replace(/<[^<>]*>/g, ""),
+        notes: text,
+        value: text,
         raw_fragment: editBody,
       });
       if (ok) {

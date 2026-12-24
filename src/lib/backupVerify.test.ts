@@ -1,7 +1,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { verifySnapshotBuffer, verifySnapshotFile } from "./backupVerify";
 
 describe("backup verify", () => {
@@ -21,5 +21,22 @@ describe("backup verify", () => {
     expect(verifySnapshotFile(file).ok).toBe(true);
     expect(fs.readFileSync(file, "utf8")).toBe(body);
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("copies into a new private folder, refuses an existing file, and cleans up", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "indexarc-verify-src-"));
+    const file = path.join(dir, "snap.iabak");
+    fs.writeFileSync(file, JSON.stringify({ format: "indexarc-emergency", files: { notes: "Yg==" } }));
+    const write = vi.spyOn(fs, "writeFileSync");
+    try {
+      expect(verifySnapshotFile(file).ok).toBe(true);
+      const [target, , options] = write.mock.calls[0];
+      expect(path.dirname(path.dirname(String(target)))).toBe(path.resolve(os.tmpdir()));
+      expect(options).toEqual({ mode: 0o600, flag: "wx" });
+      expect(fs.existsSync(path.dirname(String(target)))).toBe(false);
+    } finally {
+      write.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

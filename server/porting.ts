@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { currentKdf, deriveKeyAsync, generateSalt, kdfFromEnvelope, kdfWithinImportBounds, type KdfParams } from "./crypto.js";
 import type { VaultEntry } from "./types.js";
 import { envKey, envQuote } from "../shared/apps.js";
+import { replaceSpans, spansBetween } from "./scanText.js";
 
 export { envKey, envQuote };
 
@@ -238,8 +239,21 @@ export function parseCsv(text: string): ImportResult {
 // ── KeePass 2.x XML export ──────────────────────────────────────────────────
 
 function xmlText(s: string): string {
+  const open = "<![CDATA[";
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const start = s.indexOf(open, from);
+    const end = start < 0 ? -1 : s.indexOf("]]>", start + open.length);
+    if (end < 0) return out + xmlEntities(s.slice(from));
+    // CDATA is literal text: "&amp;" inside it is five characters.
+    out += xmlEntities(s.slice(from, start)) + s.slice(start + open.length, end);
+    from = end + 3;
+  }
+}
+
+function xmlEntities(s: string): string {
   return s
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
@@ -256,26 +270,43 @@ function xmlText(s: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/** One <String> field. An empty field is written as <Value />, with no closer. */
+function keepassField(field: string): [name: string, value: string] | null {
+  const keyStart = field.indexOf("<Key>");
+  const keyEnd = field.indexOf("</Key>");
+  if (keyStart < 0 || keyEnd < keyStart) return null;
+  const name = xmlText(field.slice(keyStart + 5, keyEnd)).trim();
+  const rest = field.slice(keyEnd + 6);
+  const open = /^\s*<Value(\s[^>]*|\/)?>/.exec(rest);
+  if (!open) return null;
+  if (open[1]?.endsWith("/")) return [name, ""];
+  const valueEnd = rest.lastIndexOf("</Value>");
+  if (valueEnd < open[0].length) return null;
+  return [name, xmlText(rest.slice(open[0].length, valueEnd))];
+}
+
 export function parseKeepassXml(text: string): ImportResult {
   const out: ImportCandidate[] = [];
   const skipped: Record<string, number> = {};
   // Current entries only: <History> holds old versions of each entry.
-  const body = text.replace(/<History>[\s\S]*?<\/History>/g, "");
-  for (const m of body.matchAll(/<Entry>([\s\S]*?)<\/Entry>/g)) {
-    const fields: Record<string, string> = {};
-    for (const f of m[1].matchAll(/<String>\s*<Key>([\s\S]*?)<\/Key>\s*<Value(?:\s[^>]*)?>([\s\S]*?)<\/Value>\s*<\/String>/g)) {
-      fields[xmlText(f[1]).trim()] = xmlText(f[2]);
+  const body = replaceSpans(text, "<History>", "</History>", "");
+  for (const entry of spansBetween(body, "<Entry>", "</Entry>")) {
+    // A Map, so a custom field named "__proto__" is a field like any other.
+    const fields = new Map<string, string>();
+    for (const field of spansBetween(entry, "<String>", "</String>")) {
+      const parsed = keepassField(field);
+      if (parsed) fields.set(...parsed);
     }
     const std = new Set(["Title", "UserName", "Password", "URL", "Notes", "otp", "TOTP Seed"]);
     fromLogin(
       {
-        title: fields.Title || "",
-        username: fields.UserName || undefined,
-        password: fields.Password || undefined,
-        url: fields.URL || undefined,
-        notes: fields.Notes || undefined,
-        totp: fields.otp || fields["TOTP Seed"] || undefined,
-        fields: Object.entries(fields)
+        title: fields.get("Title") || "",
+        username: fields.get("UserName") || undefined,
+        password: fields.get("Password") || undefined,
+        url: fields.get("URL") || undefined,
+        notes: fields.get("Notes") || undefined,
+        totp: fields.get("otp") || fields.get("TOTP Seed") || undefined,
+        fields: [...fields]
           .filter(([k, v]) => !std.has(k) && v)
           .map(([name, value]) => ({ name, value })),
         source: "keepass",
@@ -317,7 +348,7 @@ export async function buildEncryptedExport(entries: VaultEntry[], passphrase: st
 
 export async function parseEncryptedExport(text: string, passphrase: string): Promise<ImportResult> {
   const env = JSON.parse(text.replace(/^﻿/, ""));
-  if (env?.format !== "indexarc-export" || env.version !== 1) throw new Error("Not an KazVault export file.");
+  if (env?.format !== "indexarc-export" || env.version !== 1) throw new Error("Not a KazVault export file.");
   if (!passphrase) throw new Error("This export is encrypted: enter its passphrase.");
   const kdf = kdfFromEnvelope(env);
   if (!kdfWithinImportBounds(kdf)) throw new Error("Export KDF parameters are outside safe import bounds — refusing to derive keys from this file.");

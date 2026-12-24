@@ -53,6 +53,11 @@ describe("html to canonical markdown", () => {
     for (const text of textNodes(html)) expect(markdown).toContain(text);
   });
 
+  it("fences code that contains backticks so it stays code", () => {
+    expect(htmlToMarkdown("<p><code>a`b</code> <code>`x`</code> <code>c\\d</code></p>").markdown).toBe("``a`b`` `` `x` `` `c\\d`\n");
+    expect(htmlToMarkdown("<pre><code>```js\n1\n```</code></pre>").markdown).toBe("````\n```js\n1\n```\n````\n");
+  });
+
   it("snapshots the original notes and converts only once", () => {
     const notes = [
       { id: "a", title: "A", content: "<p><u>kept</u></p>" },

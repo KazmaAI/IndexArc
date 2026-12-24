@@ -18,6 +18,19 @@ describe("server htmlToPlainText", () => {
     expect(text).not.toContain("<");
   });
 
+  it("drops hidden elements only when they are closed", () => {
+    expect(htmlToPlainText("a<STYLE>x</style >b<!-- c -->d")).toBe("a b d");
+    expect(htmlToPlainText("a<script>b<svg>c</svg>d")).toBe("ab d");
+    expect(htmlToPlainText("a <!-- b")).toBe("a <!-- b");
+    expect(htmlToPlainText("<p>1 < 2</p> and <p")).toBe("1 < 2\nand <p");
+  });
+
+  it.each(["<!--", "<script>", "<script ", "<p ", "<td "])("reads 2 MB of unclosed %s in linear time", (marker) => {
+    const started = performance.now();
+    htmlToPlainText(marker.repeat(Math.floor(2_000_000 / marker.length)));
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
   it("decodes entities once, including numeric entities", () => {
     expect(htmlToPlainText("<p>&amp;lt; &amp; &lt; &#x41; &#65; &quot;</p>")).toBe("&lt; & < A A \"");
   });
