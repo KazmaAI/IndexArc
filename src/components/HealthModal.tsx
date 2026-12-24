@@ -73,7 +73,7 @@ export const HealthModal: React.FC<HealthModalProps> = ({
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = `indexarc-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `kazvault-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {

@@ -198,7 +198,7 @@ export async function apiAuthMiddleware(req: Request, res: Response, next: NextF
     }
     const v = cliVerifier(auth.slice(7).trim());
     if (v === "locked") {
-      res.status(423).json({ error: "Vault is locked. Unlock IndexArc and try again.", locked: true });
+      res.status(423).json({ error: "Vault is locked. Unlock KazVault and try again.", locked: true });
       return;
     }
     if (!v) {

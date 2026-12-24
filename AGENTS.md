@@ -1,4 +1,4 @@
-# IndexArc agent laws
+# KazVault agent laws
 
 These rules reload after every context compaction. They override convenience.
 

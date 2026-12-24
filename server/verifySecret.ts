@@ -26,7 +26,7 @@ function requestFor(kind: VerifierKind, secret: string): { url: string; headers:
     case "groq":
       return { url: "https://api.groq.com/openai/v1/models", headers: { Authorization: `Bearer ${secret}` } };
     case "github":
-      return { url: "https://api.github.com/user", headers: { Authorization: `Bearer ${secret}`, "User-Agent": "IndexArc" } };
+      return { url: "https://api.github.com/user", headers: { Authorization: `Bearer ${secret}`, "User-Agent": "KazVault" } };
     case "telegram":
       return { url: `https://api.telegram.org/bot${secret}/getMe`, headers: {} };
     case "stripe":

@@ -42,21 +42,12 @@ export function TopBar({ handleAsk, handleLockVault, onOpenFiles, health, query,
             <div className="flex items-center gap-3 flex-shrink-0 hidden md:flex">
               <img
                 src="/Logo1.png"
-                alt="IndexArc"
+                alt="KazVault"
                 className="w-9 h-9 rounded-xl object-contain"
                 style={{ boxShadow: "0 0 20px var(--accent-glow)" }}
               />
               <div>
-                <h1
-                  className="brand-text text-base font-bold"
-                  style={{
-                    background: "linear-gradient(135deg, var(--text), var(--accent-bright))",
-                    WebkitBackgroundClip: "text",
-                    WebkitTextFillColor: "transparent",
-                  }}
-                >
-                  IndexArc
-                </h1>
+                <h1 className="brand-text text-base font-bold">KazVault</h1>
                 <span className="text-[10px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
                   {t("brand_tagline")}
                 </span>
@@ -67,11 +58,11 @@ export function TopBar({ handleAsk, handleLockVault, onOpenFiles, health, query,
             <div className="flex items-center gap-2 flex-shrink-0 md:hidden">
               <img
                 src="/Logo1.png"
-                alt="IndexArc"
+                alt="KazVault"
                 className="w-8 h-8 rounded-xl object-contain"
                 style={{ boxShadow: "0 0 20px var(--accent-glow)" }}
               />
-              <span className="text-sm font-bold" style={{ color: "var(--text)" }}>IndexArc</span>
+              <span className="text-sm font-bold" style={{ color: "var(--text)" }}>KazVault</span>
             </div>
 
             {/* Search - Center */}

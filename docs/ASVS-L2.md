@@ -2,14 +2,14 @@
 
 Version 2.1.x · 2026-11-04 · Roadmap item R5 ("Standards mapping")
 
-This document maps IndexArc to OWASP ASVS 4.0.3 Level 2 and to the Electron
+This document maps KazVault to OWASP ASVS 4.0.3 Level 2 and to the Electron
 security checklist. Every row links to the code that implements the control and,
 where one exists, the test that proves it. Read it together with
 [THREAT-MODEL.md](THREAT-MODEL.md) and [SECURITY.md](../SECURITY.md).
 
 ## How to read this
 
-IndexArc is a single-user, local-first desktop app. There is no multi-user
+KazVault is a single-user, local-first desktop app. There is no multi-user
 login, no cookie session, no remote server and no account database. Many ASVS
 requirements assume a hosted web app; those are marked N/A with a reason. The
 "user" is whoever holds the master password. The "session" is the per-process

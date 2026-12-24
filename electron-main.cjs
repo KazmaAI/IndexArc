@@ -323,7 +323,7 @@ function fatalStartup(message, error) {
   logCrash("startup", error);
   try {
     dialog.showErrorBox(
-      "IndexArc — could not start",
+      "KazVault — could not start",
       `${message}\n\nYour data on disk is untouched. Details: ${path.join(os.tmpdir(), "indexarc-crash.log")}`
     );
   } catch {}
@@ -451,9 +451,9 @@ function createTray() {
     logCrash("tray", e);
     return;
   }
-  tray.setToolTip("IndexArc Vault");
+  tray.setToolTip("KazVault");
   const contextMenu = Menu.buildFromTemplate([
-    { label: "Open IndexArc", click: () => showWindow() },
+    { label: "Open KazVault", click: () => showWindow() },
     { type: "separator" },
     {
       label: "Exit",
@@ -842,8 +842,8 @@ handleTrusted("add-custom-word", async (_e, word) => {
  * one per model load, e.g. on each save that computes search vectors) gets a
  * new visible console that flashes up and closes. Not detached plus
  * windowsHide gives it a hidden console its helpers share. The cost: Node ties
- * a non-detached child to the app, so an Ollama that IndexArc started stops
- * when IndexArc quits (an Ollama the user started is used and left alone).
+ * a non-detached child to the app, so an Ollama that KazVault started stops
+ * when KazVault quits (an Ollama the user started is used and left alone).
  * @param {string} exe
  */
 function spawnOllamaServe(exe) {
@@ -989,7 +989,7 @@ function startBackendServer() {
       "\n\nThe application cannot start. The package was built incompletely — rebuild with: npm run desktop:win";
     console.error("[embedded-server] " + msg);
     try {
-      dialog.showErrorBox("IndexArc — build incomplete", msg);
+      dialog.showErrorBox("KazVault — build incomplete", msg);
     } catch {}
     app.exit(1);
     return;
@@ -1007,10 +1007,10 @@ function startBackendServer() {
         check.reason +
         "):\n\n" +
         check.problems.slice(0, 10).join("\n") +
-        "\n\nThe installation is incomplete or has been modified. Reinstall IndexArc from a trusted download.";
+        "\n\nThe installation is incomplete or has been modified. Reinstall KazVault from a trusted download.";
       console.error("[embedded-server] " + msg);
       try {
-        dialog.showErrorBox("IndexArc — build incomplete", msg);
+        dialog.showErrorBox("KazVault — build incomplete", msg);
       } catch {}
       app.exit(1);
       return;
@@ -1107,7 +1107,7 @@ async function verifyAndLoad(window, docs) {
     const body = JSON.parse(Buffer.from(String(result.body || ""), "base64").toString("utf8"));
     if (body.server_id !== expectedServerId()) {
       dialog.showErrorBox(
-        "IndexArc — server verification failed",
+        "KazVault — server verification failed",
         "The vault server could not be verified. The application will close."
       );
       app.quit();
@@ -1147,7 +1147,7 @@ function spawnBackend(preferredPort) {
   try {
     child = utilityProcess.fork(serverPath, [], {
       env,
-      serviceName: "IndexArc Vault Server",
+      serviceName: "KazVault Server",
       stdio: "inherit",
     });
   } catch (err) {
@@ -1155,7 +1155,7 @@ function spawnBackend(preferredPort) {
     console.error("[backend] Failed to start vault server:", err);
     try {
       dialog.showErrorBox(
-        "IndexArc — server failed to start",
+        "KazVault — server failed to start",
         "The vault server could not start:\n\n" +
           (err instanceof Error && err.message ? err.message : String(err)) +
           "\n\nThe application will close. Your data on disk is untouched."
@@ -1248,7 +1248,7 @@ function spawnBackend(preferredPort) {
     if (backendCrashes.length > 3) {
       try {
         dialog.showErrorBox(
-          "IndexArc — vault server stopped",
+          "KazVault — vault server stopped",
           "The vault server stopped unexpectedly several times in a row. The application will close. Your data on disk is untouched; details are in " + path.join(os.tmpdir(), "indexarc-crash.log") + "."
         );
       } catch {}
@@ -1317,7 +1317,7 @@ function createWindow() {
     height: 850,
     minWidth: 960,
     minHeight: 640,
-    title: "IndexArc Vault",
+    title: "KazVault",
     icon: getAppIcon(),
     backgroundColor: "#020617",
     webPreferences: {
@@ -1632,9 +1632,9 @@ async function ensureDocGranted(filePath) {
       buttons: ["Open", "Cancel"],
       defaultId: 1,
       cancelId: 1,
-      title: "IndexArc Files",
+      title: "KazVault Files",
       message: "Open this file?",
-      detail: `${classified.path}\n\nIt was not chosen in a file dialog during this version of IndexArc.`,
+      detail: `${classified.path}\n\nIt was not chosen in a file dialog during this version of KazVault.`,
       noLink: true,
     };
     const result = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
@@ -1713,7 +1713,7 @@ function openDocWindow(paths) {
     height: 800,
     minWidth: 720,
     minHeight: 480,
-    title: "IndexArc Files",
+    title: "KazVault Files",
     icon: getAppIcon(),
     backgroundColor: "#020617",
     webPreferences: {
@@ -2079,6 +2079,20 @@ handleTrusted("file-assoc", async (_e, kind, enabled) => {
   return { ok: true };
 });
 
+/** After an update renamed the exe, the file types the user turned on still name the old one. */
+async function repairFileAssociations() {
+  if (process.platform !== "win32" || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR || process.env.INDEXARC_ROOT) return; // not for portable or test runs
+  for (const kind of Object.keys(fileAssoc.KINDS)) {
+    const plan = fileAssoc.associationPlan(kind, process.execPath);
+    if (!plan) continue;
+    const key = `HKCU\\Software\\Classes\\${plan.id}`;
+    const current = await regQueryDefault(`${key}\\shell\\open\\command`);
+    if (!fileAssoc.needsRepair(current, plan, fs.existsSync)) continue;
+    await regAdd(key, plan.label);
+    await regAdd(`${key}\\shell\\open\\command`, plan.command);
+  }
+}
+
 ipcMain.on("docs-write-sync", (e, filePath, text) => {
   if (!isTrustedSender(e)) { e.returnValue = false; return; }
   if (!docGrants().has(filePath)) { e.returnValue = false; return; }
@@ -2106,12 +2120,13 @@ app.on("ready", async () => {
     void startOllamaIfNeeded().catch((e) => logCrash("ollama-start", e));
     startBackendServer();
     createWindow();
+    void repairFileAssociations().catch((e) => logCrash("file-assoc-repair", e));
     const opened = extractDocArgs(process.argv);
     if (opened.length) openDocWindow(opened);
   } catch (e) {
     // Without this the process kept running with no window and no tray,
     // holding the single-instance lock: every later launch did nothing.
-    fatalStartup("IndexArc could not start.", e);
+    fatalStartup("KazVault could not start.", e);
   }
 });
 

@@ -15,21 +15,38 @@ const KINDS = {
 
 /**
  * @param {string} kind
- * @param {string} exe absolute path to IndexArc.exe
+ * @param {string} exe absolute path to KazVault.exe
  * @returns {{ kind: string, exts: string[], id: string, label: string, command: string } | null}
  */
 function associationPlan(kind, exe) {
   if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) return null;
   const spec = KINDS[/** @type {keyof typeof KINDS} */ (kind)];
   if (!spec || typeof exe !== "string" || !exe.trim()) return null;
+  // The id keeps the old app name: it is what existing registrations point at.
   const id = `IndexArc.${kind}`;
   return {
     kind,
     exts: spec.exts,
     id,
-    label: `IndexArc ${spec.label}`,
+    label: `KazVault ${spec.label}`,
     command: `"${exe}" "%1"`,
   };
 }
 
-module.exports = { associationPlan, KINDS };
+/**
+ * A registered type whose program is gone (the exe was renamed or moved by an
+ * update) must be pointed at the running exe. A command whose program still
+ * exists is another copy of the app and is left alone.
+ *
+ * @param {string | null | undefined} current the registered open command
+ * @param {{ command: string }} plan
+ * @param {(file: string) => boolean} exists
+ * @returns {boolean}
+ */
+function needsRepair(current, plan, exists) {
+  if (!current || current === plan.command) return false;
+  const m = /^"([^"]+)"/.exec(current);
+  return !!m && !exists(m[1]);
+}
+
+module.exports = { associationPlan, needsRepair, KINDS };

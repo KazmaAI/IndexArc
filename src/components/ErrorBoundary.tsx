@@ -24,7 +24,7 @@ ${info?.componentStack || ""}` }),
       }).catch(() => {});
     } catch {}
     // eslint-disable-next-line no-console
-    console.error("IndexArc crash:", error, info);
+    console.error("KazVault crash:", error, info);
     try {
       localStorage.setItem(
         "indexarc-last-crash",
@@ -79,7 +79,7 @@ ${info?.componentStack || ""}` }),
         >
           <div style={{ color: "#f87171", fontWeight: 700, marginBottom: 12, fontSize: 15 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-              <AlertTriangle size={16} strokeWidth={1.75} /> IndexArc crashed — please copy this text and send it:
+              <AlertTriangle size={16} strokeWidth={1.75} /> KazVault crashed — please copy this text and send it:
             </span>
           </div>
           <div style={{ color: "#e5e7eb" }}>{e.message}</div>

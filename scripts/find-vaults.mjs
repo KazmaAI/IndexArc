@@ -1,4 +1,4 @@
-// Diagnostic: list every vault.json under the usual IndexArc data roots.
+// Diagnostic: list every vault.json under the usual KazVault data roots.
 //
 // Usage:
 //   node scripts/find-vaults.mjs [root ...]

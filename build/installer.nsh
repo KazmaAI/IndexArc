@@ -1,4 +1,4 @@
-; Custom NSIS installer include for IndexArc.
+; Custom NSIS installer include for KazVault.
 ;
 ; DATA-SAFETY GUARANTEE:
 ;   User vault data lives in <installDir>\data, <installDir>\config,
@@ -17,7 +17,18 @@
 ; C:\Users\<user>\.IndexArc  (writable, no admin rights needed, and the
 ; vault data written next to the exe is always writable).
 
-; ── `indexarc` command on the user's PATH ────────────────────────────────
+; ── Folder name stays "IndexArc" ────────────────────────────────────────
+; The app is called KazVault, but its folder, registry key and app id keep the
+; old name: that is how an existing vault is found. electron-builder appends
+; ${APP_FILENAME} to an install path that does not contain it, so with the new
+; product name an upgrade of ...\.IndexArc would land in ...\.IndexArc\KazVault,
+; away from data/.
+!ifdef APP_FILENAME
+  !undef APP_FILENAME
+!endif
+!define APP_FILENAME "IndexArc"
+
+; ── `kazvault` / `indexarc` command on the user's PATH ────────────────────────────────
 ; The CLI ships as resources\cli\indexarc.exe (a standalone binary, no Node
 ; needed). Install adds that folder to the CURRENT USER's PATH
 ; (HKCU\Environment, no admin rights); uninstall removes it. The uninstall
@@ -85,7 +96,7 @@
   ReadRegStr $R3 HKCU "Environment" "Path"
   ${If} ${Errors}
     ; Missing, or longer than NSIS can hold: do not touch it.
-    DetailPrint "IndexArc: the user PATH could not be read in full; it was not changed."
+    DetailPrint "KazVault: the user PATH could not be read in full; it was not changed."
   ${Else}
     !insertmacro IndexArcPathFilter
     ${If} ${ADD} == 1
@@ -98,7 +109,7 @@
     StrLen $R2 $R5
     IntOp $R2 $R2 + 1
     ${If} $R2 >= ${NSIS_MAX_STRLEN}
-      DetailPrint "IndexArc: the user PATH would be too long; it was not changed."
+      DetailPrint "KazVault: the user PATH would be too long; it was not changed."
     ${ElseIf} $R5 S!= $R3
       WriteRegExpandStr HKCU "Environment" "Path" $R5
       SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=5000

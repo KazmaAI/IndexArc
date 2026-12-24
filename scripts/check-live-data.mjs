@@ -1,4 +1,4 @@
-// Diagnostic: list files in an IndexArc data directory with tab/entry counts.
+// Diagnostic: list files in an KazVault data directory with tab/entry counts.
 //
 // Usage:
 //   node scripts/check-live-data.mjs [dataDir]

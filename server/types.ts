@@ -101,7 +101,7 @@ export interface AppSettings {
   update_check_on_start?: boolean;
   /** Opt-in: keep a redacted local log of crashes for the diagnostics export (R5). */
   crash_reports_enabled?: boolean;
-  /** Ask Windows to offer IndexArc for this extension. Off until the user turns it on. */
+  /** Ask Windows to offer KazVault for this extension. Off until the user turns it on. */
   file_open_md?: boolean;
   file_open_txt?: boolean;
   file_open_json?: boolean;

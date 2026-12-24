@@ -51,7 +51,7 @@ export function portingRoutes(ctx: RouteContext) {
     try {
       const stamp = new Date().toISOString().slice(0, 10);
       const content = format === "env" ? buildEnvExport(entries) : await buildEncryptedExport(entries, String(passphrase || ""));
-      const filename = format === "env" ? `indexarc-${stamp}.env` : `indexarc-${stamp}.iaexport`;
+      const filename = format === "env" ? `kazvault-${stamp}.env` : `kazvault-${stamp}.iaexport`;
       addLog("SECURITY", `Vault export (${format}): ${entries.length} entries${format === "env" ? " — PLAINTEXT" : ", encrypted"}.`);
       audit?.log("vault.export", `${format}: ${entries.length} entries`);
       res.json({ filename, count: entries.length, content });

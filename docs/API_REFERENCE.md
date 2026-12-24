@@ -1,4 +1,4 @@
-# IndexArc — API Reference
+# KazVault — API Reference
 
 All endpoints are served by the Express backend (`server.ts`) at `http://127.0.0.1:<PORT>` (default `3000`). The server binds to **localhost only**.
 

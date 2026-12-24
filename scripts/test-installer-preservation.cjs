@@ -3,11 +3,11 @@
 
 // End-to-end installer data-preservation proof (the manual test from
 // 2026-09-12, automated). Runs ONLY on a throwaway machine (CI windows
-// runner) — it installs IndexArc for the current user, writes vault-like
+// runner) — it installs KazVault for the current user, writes vault-like
 // data into the install folder, reinstalls over it, and asserts the data
 // survived the uninstaller pass. Exits non-zero on any failure.
 //
-// Prereq: dist-desktop/IndexArc-Setup-*..exe must already exist (CI builds it
+// Prereq: dist-desktop/KazVault-Setup-*..exe must already exist (CI builds it
 // with `npm run desktop:win` first).
 //
 // SAFETY (2026-12-10 incident): this script OVERWRITES data/vault.json and
@@ -38,9 +38,9 @@ function findSetup() {
   const dir = path.join(__dirname, "..", "dist-desktop");
   const candidates = fs
     .readdirSync(dir)
-    .filter((f) => /^IndexArc-Setup-.*\.exe$/.test(f))
+    .filter((f) => /^KazVault-Setup-.*\.exe$/.test(f))
     .sort();
-  if (!candidates.length) fail("no IndexArc-Setup-*.exe in dist-desktop — build first");
+  if (!candidates.length) fail("no KazVault-Setup-*.exe in dist-desktop — build first");
   return path.join(dir, candidates[candidates.length - 1]);
 }
 
@@ -86,7 +86,7 @@ function main() {
   // 1) First install.
   runInstaller(setup, "first");
   const root = installLocation();
-  if (!fs.existsSync(path.join(root, "IndexArc.exe"))) fail(`IndexArc.exe not found at ${root}`);
+  if (!fs.existsSync(path.join(root, "KazVault.exe"))) fail(`KazVault.exe not found at ${root}`);
   ok(`install dir: ${root}`);
 
   // 2) Simulate user vault data (the files the uninstaller must preserve).
@@ -128,7 +128,7 @@ function main() {
   // 5) Cleanup: silent uninstall (also validates our customRemoveFiles on
   // explicit uninstall) — data dirs are expected to REMAIN, which is fine on CI.
   try {
-    execFileSync('"' + path.join(root, "Uninstall IndexArc.exe") + '" /S', { stdio: "ignore", shell: true });
+    execFileSync('"' + path.join(root, "Uninstall KazVault.exe") + '" /S', { stdio: "ignore", shell: true });
   } catch {}
   // The uninstaller re-launches itself from a temp copy, so wait for it.
   const deadline = Date.now() + 60_000;

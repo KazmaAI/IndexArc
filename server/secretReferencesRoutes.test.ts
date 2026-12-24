@@ -39,7 +39,7 @@ describe("scratchpad AI routes preserve secret-safe placeholders", () => {
     outboundBodies = [];
     globalThis.fetch = (async (input: any, init?: any) => {
       const url = String(typeof input === "string" ? input : input?.url ?? input);
-      if (url.startsWith(`http://127.0.0.1:${port}`)) return realFetch(input, init); // API call to IndexArc itself
+      if (url.startsWith(`http://127.0.0.1:${port}`)) return realFetch(input, init); // API call to KazVault itself
       if (init?.body != null) outboundBodies.push(String(init.body));
       return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: PLACEHOLDER }] }, finishReason: "STOP" }] }), { status: 200, headers: { "Content-Type": "application/json" } });
     }) as typeof fetch;

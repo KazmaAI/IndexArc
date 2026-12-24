@@ -5,11 +5,11 @@ import { envKey, envQuote } from "../shared/apps.js";
 
 export { envKey, envQuote };
 
-// Import / export (R6.2). Parsers turn other tools' exports into IndexArc
+// Import / export (R6.2). Parsers turn other tools' exports into KazVault
 // candidates the user reviews before saving; exporters write .env or an
-// encrypted IndexArc file (its own passphrase, Argon2id + AES-256-GCM).
+// encrypted KazVault file (its own passphrase, Argon2id + AES-256-GCM).
 //
-// IndexArc entries hold ONE value each, so a password-manager login becomes
+// KazVault entries hold ONE value each, so a password-manager login becomes
 // a secret entry (the password) with the username / URL kept in its notes,
 // plus extra entries for TOTP seeds and custom fields.
 
@@ -287,7 +287,7 @@ export function parseKeepassXml(text: string): ImportResult {
   return { format: "keepass-xml", candidates: out, skipped };
 }
 
-// ── Encrypted IndexArc export ───────────────────────────────────────────────
+// ── Encrypted KazVault export ───────────────────────────────────────────────
 
 const EXPORT_FIELDS = ["value", "type", "name", "raw_fragment", "labels", "type_aliases", "status", "family", "notes", "source_file", "app", "env", "created_at", "updated_at"] as const;
 
@@ -317,7 +317,7 @@ export async function buildEncryptedExport(entries: VaultEntry[], passphrase: st
 
 export async function parseEncryptedExport(text: string, passphrase: string): Promise<ImportResult> {
   const env = JSON.parse(text.replace(/^﻿/, ""));
-  if (env?.format !== "indexarc-export" || env.version !== 1) throw new Error("Not an IndexArc export file.");
+  if (env?.format !== "indexarc-export" || env.version !== 1) throw new Error("Not an KazVault export file.");
   if (!passphrase) throw new Error("This export is encrypted: enter its passphrase.");
   const kdf = kdfFromEnvelope(env);
   if (!kdfWithinImportBounds(kdf)) throw new Error("Export KDF parameters are outside safe import bounds — refusing to derive keys from this file.");
@@ -355,7 +355,7 @@ export async function parseEncryptedExport(text: string, passphrase: string): Pr
 
 export function buildEnvExport(entries: VaultEntry[]): string {
   const used = new Map<string, number>();
-  const lines = [`# Exported from IndexArc ${new Date().toISOString()} — PLAINTEXT secrets. Delete this file when done.`];
+  const lines = [`# Exported from KazVault ${new Date().toISOString()} — PLAINTEXT secrets. Delete this file when done.`];
   for (const e of entries) {
     if (!e.value) continue;
     let k = envKey(e.name);

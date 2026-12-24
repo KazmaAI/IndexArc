@@ -40,7 +40,7 @@ describe("verifySecret", () => {
     const output = await verifySecret("ghp_test-secret");
     expect(calls[0].url).toBe("https://api.github.com/user");
     expect(calls[0].init?.method).toBe("GET");
-    expect(calls[0].init?.headers).toEqual({ Authorization: "Bearer ghp_test-secret", "User-Agent": "IndexArc" });
+    expect(calls[0].init?.headers).toEqual({ Authorization: "Bearer ghp_test-secret", "User-Agent": "KazVault" });
     expect(calls[0].init?.signal).toBeInstanceOf(AbortSignal);
     expect(output).toMatchObject({ testable: true, valid: true, status: 200, identity: "owner" });
     expect(JSON.stringify(output)).not.toContain("must-not-return");

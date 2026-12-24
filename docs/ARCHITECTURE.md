@@ -1,6 +1,6 @@
-# IndexArc — Architecture & Data Model
+# KazVault — Architecture & Data Model
 
-A deep dive into how IndexArc is structured internally: the process model, where data lives and how that location is kept stable, the encryption scheme, on-disk formats, backups, the AI provider abstraction, and the defense-in-depth data-safety design.
+A deep dive into how KazVault is structured internally: the process model, where data lives and how that location is kept stable, the encryption scheme, on-disk formats, backups, the AI provider abstraction, and the defense-in-depth data-safety design.
 
 - [Process model](#process-model)
 - [Portable root resolution](#portable-root-resolution)
@@ -28,6 +28,22 @@ The same Express backend (`server.ts` → `dist/server.cjs`, routes in `server/r
 In all modes the React SPA (`src/`) talks to the backend exclusively through the token-gated `/api/*` surface, so the UI has no direct access to secrets on disk or to AI keys. The vault server is Express-based in memory in every mode (packaged mode just swaps the transport); route gating is enumerated by `server/route-matrix.test.ts`.
 
 ---
+
+## KazVault name
+
+The app was called IndexArc until December 2026. Everything a person sees says KazVault. The names below stay `indexarc`, because they are how an existing vault is found and opened:
+
+| Name | Why it stays |
+|---|---|
+| `indexarc:…` labels (record AAD, HKDF info, file roles, recovery, export) | Part of the encryption; a new label cannot open old data |
+| `indexarc-emergency`, `indexarc-export` | Old backups and exports are recognised by them |
+| `HKCU\Software\IndexArc`, `%APPDATA%\IndexArc`, `.IndexArc` | Where the vault and its location are stored |
+| `name` in `package.json` | Electron's profile folder follows it, and that folder holds the key that unwraps saved API keys |
+| `appId` `com.indexarc.vault` | Windows upgrades in place instead of installing a second app |
+| `APP_FILENAME` in `build/installer.nsh` | Otherwise an upgrade installs into a subfolder, away from `data/` |
+| `indexarc://app/`, `X-IndexArc-Token`, `INDEXARC_*`, `IndexArc.<kind>` file types | Saved interface settings, scripts, hosted setups and file types keep working |
+
+`server/brand-identity.test.ts` fails if one of them changes. The CLI answers to both `kazvault` and `indexarc`.
 
 ## Portable root resolution
 
@@ -215,7 +231,7 @@ The top matches are then passed to `generateText()` to produce a short bilingual
 
 ## Spellcheck & Live Prediction Engine Architecture
 
-IndexArc includes an offline-first, high-precision spelling and live auto-complete engine designed for bilingual (English & Arabic) developer environments.
+KazVault includes an offline-first, high-precision spelling and live auto-complete engine designed for bilingual (English & Arabic) developer environments.
 
 ### 1. CSpell Trie Spellcheck Engine (`shared/cspell-engine.cjs` & `shared/spellcheck.cjs`)
 - **Trie Data Structure**: Replaced traditional flag-stripped Hunspell dictionaries with VS Code's official binary Trie engine (`cspell-lib`). Provides $O(L)$ instant dictionary lookups and eliminates compounding artifacts.

@@ -3,11 +3,12 @@
   "private": true,
   "version": "2.1.0",
   "description": "Portable personal vault — paste secrets, multi-extract, name, ask in AR/EN",
-  "author": "IndexArc",
+  "author": "KazVault",
   "license": "GPL-3.0-only",
   "type": "module",
   "main": "electron-main.cjs",
   "bin": {
+    "kazvault": "bin/indexarc.mjs",
     "indexarc": "bin/indexarc.mjs"
   },
   "scripts": {
@@ -115,7 +116,7 @@
   },
   "build": {
     "appId": "com.indexarc.vault",
-    "productName": "IndexArc",
+    "productName": "KazVault",
     "copyright": "Copyright © 2026 Mubder. Licensed under GPL-3.0.",
     "directories": {
       "output": "dist-desktop",
@@ -125,7 +126,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "Mubder",
+        "owner": "KazmaAI",
         "repo": "IndexArc",
         "releaseType": "release"
       }
@@ -205,7 +206,7 @@
       "artifactName": "${productName}-${version}-win-${arch}.${ext}"
     },
     "portable": {
-      "artifactName": "IndexArc-Portable-${version}.exe"
+      "artifactName": "KazVault-Portable-${version}.exe"
     },
     "nsis": {
       "oneClick": false,
@@ -213,9 +214,9 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "IndexArc",
+      "shortcutName": "KazVault",
       "include": "build/installer.nsh",
-      "artifactName": "IndexArc-Setup-${version}.exe"
+      "artifactName": "KazVault-Setup-${version}.exe"
     },
     "mac": {
       "target": [
@@ -269,7 +270,9 @@
         "from": "bin",
         "to": "cli",
         "filter": [
-          "indexarc.mjs"
+          "indexarc.mjs",
+          "kazvault",
+          "kazvault.cmd"
         ]
       },
       {

@@ -12,7 +12,7 @@ const REG_EXE = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "
 const dir = path.join(__dirname, "..", "dist-desktop");
 const setup = fs
   .readdirSync(dir)
-  .filter((f) => /^IndexArc-Setup-.*\.exe$/.test(f))
+  .filter((f) => /^KazVault-Setup-.*\.exe$/.test(f))
   .sort()
   .pop();
 if (!setup) throw new Error("no Setup exe found");
@@ -55,7 +55,7 @@ const vaultAfter = {
   kdf: vaultAfterRaw.kdf ? vaultAfterRaw.kdf.algo : null,
   entries: Array.isArray(vaultAfterRaw.entries) ? vaultAfterRaw.entries.length : null,
 };
-console.log("after:", JSON.stringify(vaultAfter), "| exe mtime =", fs.statSync(path.join(after, "IndexArc.exe")).mtime.toISOString());
+console.log("after:", JSON.stringify(vaultAfter), "| exe mtime =", fs.statSync(path.join(after, "KazVault.exe")).mtime.toISOString());
 if (vaultAfter.encrypted !== vaultBefore.encrypted) throw new Error("encryption state changed by reinstall!");
 if (vaultBefore.entries !== null && vaultAfter.entries !== vaultBefore.entries) throw new Error("entry count changed!");
 if (dbBefore && dbHash(after) !== dbBefore) throw new Error("DATA CHANGED — data/vault.db differs after reinstall");

@@ -97,7 +97,7 @@ each signed file was built by this repository's GitHub Actions.
 ### What the workflow does
 
 1. `electron-builder --win dir` packages the app unpacked (`dist-desktop/win-unpacked`).
-2. SignPath signs `IndexArc.exe` and `resources/cli/indexarc.exe` inside it (artifact configuration **`app`**).
+2. SignPath signs `KazVault.exe` and `resources/cli/indexarc.exe` inside it (artifact configuration **`app`**).
 3. `scripts/write-app-update-yml.mjs` writes `resources/app-update.yml` with
    `publisherName: SignPath Foundation`. `--prepackaged` builds skip the step
    that normally writes it.
@@ -122,7 +122,7 @@ Electron's DLLs.
      (unsigned) GitHub Release before applying;
    - multi-factor authentication on GitHub and SignPath.
 2. **Apply** on signpath.org for a free open-source subscription, and link
-   `github.com/Mubder/IndexArc`. Their review usually takes a few weeks.
+   `github.com/KazmaAI/IndexArc`. Their review usually takes a few weeks.
 3. **In SignPath**, once approved:
    - create (or confirm) the project and note its **slug**;
    - add two artifact configurations, with slugs `app` and `installers`, from
@@ -174,7 +174,7 @@ the release page.
 ## Verifying a release
 
 ```powershell
-Get-AuthenticodeSignature .\IndexArc-Setup-2.2.0.exe | Format-List Status, SignerCertificate
+Get-AuthenticodeSignature .\KazVault-Setup-2.2.0.exe | Format-List Status, SignerCertificate
 ```
 
 `Status` must be `Valid`, and the subject must be your Azure name (A) or

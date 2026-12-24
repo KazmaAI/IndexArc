@@ -126,7 +126,7 @@ jobs:
         env:
           PUBLISHER: ${{ vars.AZURE_SIGNING_PUBLISHER_NAME }}
         run: |
-          $files = @(Get-ChildItem dist-desktop -Filter 'IndexArc-*.exe') + @(Get-Item dist-desktop/win-unpacked/IndexArc.exe) + @(Get-Item dist-desktop/win-unpacked/resources/cli/indexarc.exe)
+          $files = @(Get-ChildItem dist-desktop -Filter 'KazVault-*.exe') + @(Get-Item dist-desktop/win-unpacked/KazVault.exe) + @(Get-Item dist-desktop/win-unpacked/resources/cli/indexarc.exe)
           $bad = $false
           foreach ($f in $files) {
             $s = Get-AuthenticodeSignature $f.FullName
@@ -138,7 +138,7 @@ jobs:
           if (-not (Select-String -Quiet -Path dist-desktop/win-unpacked/resources/app-update.yml -Pattern 'publisherName')) { throw 'app-update.yml has no publisherName' }
 
       # ── Signed Windows release (SignPath) ────────────────────────────────
-      # 1. Package the app unpacked and have SignPath sign IndexArc.exe.
+      # 1. Package the app unpacked and have SignPath sign KazVault.exe.
       # 2. Build the installer and portable exe from the signed folder.
       # 3. Have SignPath sign those two, then refresh latest.yml and the
       #    blockmap, whose hashes the signature just changed.
@@ -187,8 +187,8 @@ jobs:
         with:
           name: signpath-input-installers
           path: |
-            dist-desktop/IndexArc-Setup-*.exe
-            dist-desktop/IndexArc-Portable-*.exe
+            dist-desktop/KazVault-Setup-*.exe
+            dist-desktop/KazVault-Portable-*.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -209,7 +209,7 @@ jobs:
         if: env.SIGN_SIGNPATH == 'true'
         shell: bash
         run: |
-          cp -f signed/installers/IndexArc-Setup-*.exe signed/installers/IndexArc-Portable-*.exe dist-desktop/
+          cp -f signed/installers/KazVault-Setup-*.exe signed/installers/KazVault-Portable-*.exe dist-desktop/
           node scripts/refresh-update-manifest.mjs dist-desktop
 
       # The Azure path checks what it signed; this is the same check for
@@ -218,7 +218,7 @@ jobs:
         if: env.SIGN_SIGNPATH == 'true'
         shell: pwsh
         run: |
-          $files = @(Get-ChildItem dist-desktop -Filter 'IndexArc-*.exe') + @(Get-Item dist-desktop/win-unpacked/IndexArc.exe)
+          $files = @(Get-ChildItem dist-desktop -Filter 'KazVault-*.exe') + @(Get-Item dist-desktop/win-unpacked/KazVault.exe)
           $bad = $false
           foreach ($f in $files) {
             $s = Get-AuthenticodeSignature $f.FullName
@@ -238,7 +238,7 @@ jobs:
         if: matrix.os == 'windows-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: IndexArc-SBOM
+          name: KazVault-SBOM
           path: sbom.cdx.json
           if-no-files-found: error
 
@@ -246,31 +246,31 @@ jobs:
         if: matrix.os == 'windows-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: IndexArc-Windows-Builds
+          name: KazVault-Windows-Builds
           path: |
-            dist-desktop/IndexArc-Portable-*.exe
-            dist-desktop/IndexArc-Setup-*.exe
-            dist-desktop/IndexArc-Setup-*.exe.blockmap
+            dist-desktop/KazVault-Portable-*.exe
+            dist-desktop/KazVault-Setup-*.exe
+            dist-desktop/KazVault-Setup-*.exe.blockmap
             dist-desktop/latest.yml
 
       - name: Locate and Upload macOS Artifacts
         if: matrix.os == 'macos-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: IndexArc-macOS-Builds
+          name: KazVault-macOS-Builds
           path: |
-            dist-desktop/IndexArc-*-mac-*.dmg
-            dist-desktop/IndexArc-*-mac-*.zip
+            dist-desktop/KazVault-*-mac-*.dmg
+            dist-desktop/KazVault-*-mac-*.zip
             dist-desktop/latest-mac.yml
 
       - name: Locate and Upload Linux Artifacts
         if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: IndexArc-Linux-Builds
+          name: KazVault-Linux-Builds
           path: |
-            dist-desktop/IndexArc-*-linux-*.AppImage
-            dist-desktop/IndexArc-*-linux-*.tar.gz
+            dist-desktop/KazVault-*-linux-*.AppImage
+            dist-desktop/KazVault-*-linux-*.tar.gz
             dist-desktop/latest-linux.yml
 
   # Attach every build, the update manifests (latest*.yml, read by the
@@ -290,7 +290,7 @@ jobs:
           path: release-assets
           # Only the finished builds and the SBOM, never the signpath-input-*
           # intermediates (unsigned files sent to SignPath).
-          pattern: IndexArc-*
+          pattern: KazVault-*
           merge-multiple: true
 
       - name: Upload to the release
